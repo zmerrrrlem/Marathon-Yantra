@@ -62,6 +62,8 @@ MISSION_PAUSED = 2
 MISSION_COMPLETED = 3
 MISSION_ABORTED = 4
 
+ANCHOR_M = 0.10  # m between counted odometry points (filters trunk sway)
+
 # Fall states that pause the mission
 UNSAFE_ROBOT_STATES = (
     RobotControlState.FALLING,
@@ -114,7 +116,8 @@ class MissionNode(Node):
 
         # Distance bookkeeping (walk steps)
         self.odom_distance = 0.0
-        self._last_odom_xy = None
+        self._last_odom_xy = None    # anchor: last point that was counted
+        self.walk_carry = 0.0        # progress of the current walk step made before a pause
         self.step_odom_start = 0.0
         self.topic_distance = None
         self.topic_distance_time = None
@@ -205,23 +208,27 @@ class MissionNode(Node):
             if not self.paused:
                 self.get_logger().warn(
                     'robot state %d: pausing mission' % msg.state)
-                self.paused = True
-                self.paused_at = self._now()
-                self._publish_state()
+                self._pause()
         elif msg.state == RobotControlState.CONTROLLABLE and self.paused:
             self.resume_at = self._now() + self.resume_settle_s
             self.get_logger().info(
                 'robot controllable: resuming in %.1f s' % self.resume_settle_s)
 
     def _odom_cb(self, msg):
+        # Walk odometry follows the trunk, which sways sideways every step. Summing every
+        # sample counts that zigzag (~25 % too much at marathon speed), so only count a
+        # segment once the robot is ANCHOR_M away from the last counted point.
         pos = msg.pose.pose.position
-        if self._last_odom_xy is not None:
-            dx = pos.x - self._last_odom_xy[0]
-            dy = pos.y - self._last_odom_xy[1]
-            segment = math.hypot(dx, dy)
-            if segment < 1.0:
-                self.odom_distance += segment
-        self._last_odom_xy = (pos.x, pos.y)
+        if self._last_odom_xy is None:
+            self._last_odom_xy = (pos.x, pos.y)
+            return
+        segment = math.hypot(pos.x - self._last_odom_xy[0], pos.y - self._last_odom_xy[1])
+        if segment >= 1.0:
+            # odometry reset / teleport: re-anchor without counting
+            self._last_odom_xy = (pos.x, pos.y)
+        elif segment >= ANCHOR_M:
+            self.odom_distance += segment
+            self._last_odom_xy = (pos.x, pos.y)
 
     def _distance_cb(self, msg):
         self.topic_distance = msg.data
@@ -244,10 +251,8 @@ class MissionNode(Node):
         if command in ('start', 'restart', 'run'):
             self.start_mission()
         elif command == 'pause':
-            if self.mission_state == MISSION_RUNNING:
-                self.paused = True
-                self.paused_at = self._now()
-                self._publish_state()
+            if self.mission_state == MISSION_RUNNING and not self.paused:
+                self._pause()
         elif command in ('resume', 'continue'):
             if self.mission_state == MISSION_RUNNING and self.paused:
                 self.paused = False
@@ -258,6 +263,13 @@ class MissionNode(Node):
             self.get_logger().warn('unknown mission command: %s' % msg.data)
 
     # ------------------------------------------------------------- transitions
+    def _pause(self):
+        if self.step_kind == 'walk' and self.step is not None:
+            self.walk_carry = self._walk_progress()
+        self.paused = True
+        self.paused_at = self._now()
+        self._publish_state()
+
     def start_mission(self):
         self.paused = False
         self.resume_at = None
@@ -271,12 +283,15 @@ class MissionNode(Node):
     def _advance_step(self):
         self.step_index += 1
         if self.step_index >= len(self.steps):
-            self._publish_cmd(0.0, 0.0, 0.0)
+            # Finished: leave the robot stopped. A zero Twist with angular.x == 0 would make
+            # quintic_walk start stepping again (and yantra_heading keeps re-sending it).
+            self._publish_cmd(0.0, 0.0, 0.0, stop=True)
             self._set_state(MISSION_COMPLETED)
             self.get_logger().info('mission completed')
             return
         self.step_kind, self.step = self.steps[self.step_index]
         self.step_started = self._now()
+        self.walk_carry = 0.0
         self.get_logger().info(
             'step %d/%d: %s %s'
             % (self.step_index + 1, len(self.steps), self.step_kind, self.step))
@@ -314,7 +329,9 @@ class MissionNode(Node):
             self._publish_cmd(0.0, 0.0, 0.0, stop=True)
 
     def _complete_step(self):
-        self._publish_cmd(0.0, 0.0, 0.0)
+        # After a stop step, do not send a neutral Twist: it would cancel the stop.
+        if self.step_kind != 'stop':
+            self._publish_cmd(0.0, 0.0, 0.0)
         self._advance_step()
 
     def _abort_mission(self, reason):
@@ -374,14 +391,19 @@ class MissionNode(Node):
 
     # ------------------------------------------------------------------ helpers
     def _walk_progress(self):
-        odom_progress = self.odom_distance - self.step_odom_start
-        topic_progress = 0.0
+        """Distance of the current walk step: carried progress + progress since (re)start.
+
+        Uses ONE source: /walk_distance_m (distance_tracker) while it is fresh, otherwise
+        the node's own odometry counter. Taking the max of two over-estimates ended steps early.
+        """
         fresh = self._fresh_topic_distance()
         if fresh is not None:
             if self.step_topic_start is None:
                 self.step_topic_start = fresh
-            topic_progress = fresh - self.step_topic_start
-        return max(odom_progress, topic_progress, 0.0)
+            current = fresh - self.step_topic_start
+        else:
+            current = self.odom_distance - self.step_odom_start
+        return self.walk_carry + max(current, 0.0)
 
     def _fresh_topic_distance(self):
         if self.topic_distance is None or self.topic_distance_time is None:
