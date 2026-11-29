@@ -83,15 +83,6 @@ namespace quintic_walk
       pub_odometry_ = node_->create_publisher<nav_msgs::msg::Odometry>("walk_engine_odometry", 1);
       pub_support_ = node_->create_publisher<biped_interfaces::msg::Phase>("walk_support_state", 1);
       pub_walk_status_ = node_->create_publisher<std_msgs::msg::Int32>("walk_status", 1);
-      step_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>("step", 1, std::bind(&QuinticWalk::stepCb, this, _1));
-      cmd_vel_sub_ =
-        node_->create_subscription<geometry_msgs::msg::Twist>("cmd_vel", 1, std::bind(&QuinticWalk::cmdVelCb, this, _1));
-      robot_state_sub_ = node_->create_subscription<yantra_msgs::msg::RobotControlState>(
-        "robot_state", 1, std::bind(&QuinticWalk::robotStateCb, this, _1));
-      imu_sub_ = node_->create_subscription<sensor_msgs::msg::Imu>("imu_sensor_broadcaster/imu", 1, std::bind(&QuinticWalk::imuCb, this, _1));
-      joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
-        "joint_states", 1, std::bind(&QuinticWalk::jointStateCb, this, _1));
-      kick_sub_ = node_->create_subscription<std_msgs::msg::Bool>("kick", 1, std::bind(&QuinticWalk::kickCb, this, _1));
 
       ik_->init(kinematic_model_);
       visualizer_->init(kinematic_model_);
@@ -124,6 +115,20 @@ namespace quintic_walk
       init_position_ = true;
       // Used for initial position smoothing, higher more smooth but slower
       mot_cont_ = 100;
+
+      // Subscribe LAST. The controller node is already being spun by the controller manager's
+      // (multi-threaded) executor while on_configure runs, so a callback can fire the moment its
+      // subscription exists. Creating them earlier let jointStateCb run before current_state_
+      // was allocated -> null dereference (segfault in RobotState::setJointPositions).
+      step_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>("step", 1, std::bind(&QuinticWalk::stepCb, this, _1));
+      cmd_vel_sub_ =
+        node_->create_subscription<geometry_msgs::msg::Twist>("cmd_vel", 1, std::bind(&QuinticWalk::cmdVelCb, this, _1));
+      robot_state_sub_ = node_->create_subscription<yantra_msgs::msg::RobotControlState>(
+        "robot_state", 1, std::bind(&QuinticWalk::robotStateCb, this, _1));
+      imu_sub_ = node_->create_subscription<sensor_msgs::msg::Imu>("imu_sensor_broadcaster/imu", 1, std::bind(&QuinticWalk::imuCb, this, _1));
+      joint_state_sub_ = node_->create_subscription<sensor_msgs::msg::JointState>(
+        "joint_states", 1, std::bind(&QuinticWalk::jointStateCb, this, _1));
+      kick_sub_ = node_->create_subscription<std_msgs::msg::Bool>("kick", 1, std::bind(&QuinticWalk::kickCb, this, _1));
     }
     catch (const std::exception& e)
     {
@@ -367,9 +372,20 @@ namespace quintic_walk
   }
 
   void QuinticWalk::jointStateCb(const sensor_msgs::msg::JointState::SharedPtr msg) {
-    std::vector<std::string> names = msg->name;
-    std::vector<double> goals = msg->position;
-    for (size_t i = 0; i < names.size(); i++) {
+    // Can be called through step() (python wrapper) or before configure finished
+    if (!msg || !current_state_) {
+      return;
+    }
+    const std::vector<std::string>& names = msg->name;
+    const std::vector<double>& goals = msg->position;
+    // A JointState may carry fewer positions than names (e.g. effort-only messages)
+    const size_t n = std::min(names.size(), goals.size());
+    const auto& model = current_state_->getRobotModel();
+    for (size_t i = 0; i < n; i++) {
+      // Joints that are not in the MoveIt model (other robots, sensors) would dereference a null JointModel
+      if (!model->hasJointModel(names[i])) {
+        continue;
+      }
       // besides its name, this method only changes a single joint position...
       current_state_->setJointPositions(names[i], &goals[i]);
     }
