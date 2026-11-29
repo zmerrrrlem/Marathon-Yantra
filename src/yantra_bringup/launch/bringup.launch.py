@@ -18,6 +18,7 @@ from launch.actions import RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
+from launch.conditions import IfCondition
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import ExecuteProcess
 
@@ -43,6 +44,29 @@ def generate_launch_description():
             'config',
             'controller.yaml',
         ]
+    )
+
+    # Heading control argument
+    use_heading_arg = DeclareLaunchArgument(
+        'use_heading', default_value='true',
+        description='Launch yantra_heading heading_controller'
+    )
+
+    use_sim_time_arg = DeclareLaunchArgument(
+        'use_sim_time', default_value='true',
+        description='Pass use_sim_time to heading node'
+    )
+
+    # Heading launch (conditioned on use_heading arg)
+    heading_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_heading'), 'launch', 'heading.launch.py')
+        ),
+        launch_arguments={
+            'config': os.path.join(get_package_share_directory('yantra_heading'), 'config', 'heading.yaml'),
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+        }.items(),
+        condition=IfCondition(LaunchConfiguration('use_heading')),
     )
     
 
@@ -70,7 +94,11 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        use_heading_arg,
+        use_sim_time_arg,
         control_node,
         joint_state_broadcaster_spawner,
-        imu_sensor_broadcaster_spawner
+        imu_sensor_broadcaster_spawner,
+        heading_launch,
+        move_group_launch,
     ])

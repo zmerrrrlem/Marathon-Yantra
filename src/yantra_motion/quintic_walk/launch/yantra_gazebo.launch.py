@@ -2,15 +2,14 @@ import os
 import shutil
 import subprocess
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, OpaqueFunction, TimerAction
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, OpaqueFunction, TimerAction, DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import PathJoinSubstitution
+from launch.substitutions import PathJoinSubstitution, LaunchConfiguration
 from launch_ros.substitutions import FindPackageShare
 from launch_ros.actions import Node
+from launch.conditions import IfCondition
 from ament_index_python.packages import get_package_share_directory
 from xacro import process_file
-from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration
 
 def launch_gazebo_control_in_terminal(context, *args, **kwargs):
     """Launch gazebo.control.py in a new terminal, only when a display exists."""
@@ -56,6 +55,12 @@ def generate_launch_description():
         "robot",
         default_value="",
         description='Namespace for the robot'
+    )
+
+    # Declare launch argument for heading control
+    use_heading_arg = DeclareLaunchArgument(
+        "use_heading", default_value="true",
+        description='Launch yantra_heading heading_controller with the sim'
     )
 
     # Get the value of the robot namespace
@@ -154,8 +159,17 @@ def generate_launch_description():
         actions=[imu_broadcaster, joint_state_broadcaster, quintic_walk_controller],
     )
 
+    # Launch heading controller (default: true)
+    heading_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_heading'), 'launch', 'heading.launch.py')),
+        launch_arguments={'use_sim_time': 'true'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_heading')),
+    )
+
     return LaunchDescription([
         robot_namespace_arg,
+        use_heading_arg,
         *env_vars,
 
         # Core simulation
@@ -168,6 +182,9 @@ def generate_launch_description():
 
         # Control stack (delayed until Gazebo's controller manager is ready)
         delayed_control_stack,
+
+        # Heading control
+        heading_launch,
 
         # Launch gazebo.control.py in a new terminal when a display is available
         OpaqueFunction(function=launch_gazebo_control_in_terminal),

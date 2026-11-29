@@ -14,6 +14,11 @@ def generate_launch_description():
         get_package_share_directory('yantra_teleop'), 'config/gamepad_config.yaml'
     )
     
+    use_heading_arg = DeclareLaunchArgument(
+        'use_heading', default_value='true',
+        description='Remap cmd_vel to cmd_vel_raw when heading enabled'
+    )
+    
     joy_node = launch_ros.actions.Node(
         package='joy',
         executable='joy_node',
@@ -22,6 +27,11 @@ def generate_launch_description():
         parameters=[{'deadzone': 0.1, 'autorepeat_rate': 10.0}]
     )
 
+    # Build remappings list conditionally based on use_heading
+    # When heading is enabled, remap cmd_vel to cmd_vel_raw
+    # When heading is disabled, keep cmd_vel as is
+    teleop_remappings = [('cmd_vel', '/cmd_vel_raw')] if LaunchConfiguration('use_heading') else []
+
     joy_to_twist_node = launch_ros.actions.Node(
         package='yantra_teleop',
         executable='yantra_teleop',
@@ -29,7 +39,8 @@ def generate_launch_description():
         parameters=[
             {'type': LaunchConfiguration('type')},
             controller_params
-        ]
+        ],
+        remappings=teleop_remappings
     )
 
     return LaunchDescription([

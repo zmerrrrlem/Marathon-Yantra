@@ -54,6 +54,7 @@
     <depend>sensor_msgs</depend>
     <depend>ament_index_cpp</depend>
     <depend>quintic_walk_parameters</depend>
+    <depend>yantra_heading</depend>
 
     <!-- <exec_depend>plotjuggler</exec_depend> -->
     <!-- <exec_depend>yantra_odometry</exec_depend> -->

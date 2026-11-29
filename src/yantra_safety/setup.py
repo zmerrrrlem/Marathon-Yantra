@@ -1,0 +1,28 @@
+import os
+from glob import glob
+from setuptools import setup
+
+package_name = 'yantra_safety'
+
+setup(
+    name=package_name,
+    version='0.1.0',
+    packages=['yantra_safety'],
+    data_files=[
+        ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
+        (os.path.join('share', package_name), ['package.xml']),
+        (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
+        (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
+    ],
+    install_requires=['setuptools'],
+    zip_safe=True,
+    maintainer='yantra',
+    maintainer_email='altairgmrt@gmail.com',
+    description='Fall detection and safety node for Yantra humanoid',
+    license='TODO',
+    entry_points={
+        'console_scripts': [
+            'fall_detector = yantra_safety.yantra_safety.fall_detector:main',
+        ],
+    },
+)
