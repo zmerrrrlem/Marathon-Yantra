@@ -84,8 +84,10 @@ def generate_launch_description():
     )
 
     use_sim_time_arg = DeclareLaunchArgument(
-        'use_sim_time', default_value='true',
-        description='Pass use_sim_time to heading/safety/odometry/mission nodes'
+        'use_sim_time', default_value='false',
+        description='Pass use_sim_time to heading/safety/odometry/mission nodes. This launch is '
+                    'for the real robot (no /clock), so it must default to false: with true, the '
+                    'nodes wait for a sim clock that never comes and never publish'
     )
 
     # Heading launch (conditioned on use_heading arg)

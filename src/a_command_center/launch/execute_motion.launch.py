@@ -8,6 +8,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 from launch.actions import GroupAction
+from launch.conditions import IfCondition
 from launch_ros.actions import PushRosNamespace, Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -21,6 +22,9 @@ def generate_launch_description():
     # STM32 port and baudrate launch arguments
     stm32_port_arg = DeclareLaunchArgument('stm32_port', default_value='/dev/stm32')
     stm32_baudrate_arg = DeclareLaunchArgument('stm32_baudrate', default_value='115200')
+    use_heading_arg = DeclareLaunchArgument(
+        'use_heading', default_value='true',
+        description='Start yantra_heading (heading hold + turns). Teleop/mission then publish /cmd_vel_raw')
 
     ros2_controller_param = PathJoinSubstitution(
         [
@@ -98,15 +102,26 @@ def generate_launch_description():
         )
     )
 
+    # Heading hold / turns: between /cmd_vel_raw (teleop, mission) and /cmd_vel (quintic_walk)
+    heading_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('yantra_heading'), 'launch', 'heading.launch.py'])
+        ),
+        launch_arguments={'use_sim_time': 'false'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_heading'))
+    )
+
     # Delay the controller launch to give move_group time to start
     delayed_quintic_walk_launch = TimerAction(
         period=10.0,  # Wait 10 seconds before launching controller
-        actions=[quintic_walk_launch]
+        actions=[quintic_walk_launch, heading_launch]
     )
     
     
     has_display = bool(os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
 
+    # Only defined with a display; on a headless robot it was used anyway -> NameError at launch
+    optional_actions = []
     if has_display:
         auxiliary_node = ExecuteProcess(
             cmd=['gnome-terminal', '--', 'bash', '-c',
@@ -114,13 +129,15 @@ def generate_launch_description():
                  'ros2 launch rosbridge_server rosbridge_websocket_launch.xml; exec bash'],
             output='screen'
         )
-    
+        optional_actions.append(auxiliary_node)
+
     return LaunchDescription([
         GroupAction([
             # PushRosNamespace(robot_name),   # removed: run in the global namespace
             stm32_port_arg,
             stm32_baudrate_arg,
-            auxiliary_node,
+            use_heading_arg,
+            *optional_actions,
             param_manager_launch,
             microcontroller_hardware_node,
             move_group_launch,
