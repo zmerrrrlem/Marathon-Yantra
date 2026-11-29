@@ -63,6 +63,30 @@ def generate_launch_description():
         description='Launch yantra_heading heading_controller with the sim'
     )
 
+    # Optional stack launched alongside the sim
+    use_safety_arg = DeclareLaunchArgument(
+        "use_safety", default_value="true",
+        description='Launch yantra_safety fall_detector'
+    )
+    use_odometry_fuser_arg = DeclareLaunchArgument(
+        "use_odometry_fuser", default_value="true",
+        description='Launch robot_localization EKF and distance tracker'
+    )
+    use_reset_service_arg = DeclareLaunchArgument(
+        "use_reset_service", default_value="true",
+        description='Launch the /reset_pose service'
+    )
+    use_mission_arg = DeclareLaunchArgument(
+        "use_mission", default_value="false",
+        description='Launch the mission sequencer (does not auto-start)'
+    )
+    mission_file_arg = DeclareLaunchArgument(
+        "mission_file",
+        default_value=os.path.join(
+            get_package_share_directory('yantra_mission'), 'config', 'mission.yaml'),
+        description='Mission YAML used when use_mission:=true'
+    )
+
     # Get the value of the robot namespace
     namespace = LaunchConfiguration("robot")
     robot_xacro_path = os.path.join(yantra_description, 'urdf', 'yantra_compose.urdf.xacro')
@@ -167,9 +191,58 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('use_heading')),
     )
 
+    # Fall detection (publishes /robot_state)
+    safety_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_safety'), 'launch', 'fall_detector.launch.py')),
+        launch_arguments={'use_sim_time': 'true'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_safety')),
+    )
+
+    # Odometry fusion (robot_localization EKF -> /odometry/filtered)
+    odometry_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_odometry_fuser'), 'launch', 'ekf.launch.py')),
+        launch_arguments={'use_sim_time': 'true'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_odometry_fuser')),
+    )
+
+    # Cumulative distance (/walk_distance_m, /walk_distance_reset)
+    distance_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_odometry_fuser'), 'launch', 'distance_tracker.launch.py')),
+        launch_arguments={'use_sim_time': 'true'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_odometry_fuser')),
+    )
+
+    # /reset_pose service
+    reset_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_control'), 'launch', 'reset_service.launch.py')),
+        launch_arguments={'use_sim_time': 'true'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_reset_service')),
+    )
+
+    # Mission sequencer (off by default; start it explicitly)
+    mission_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_mission'), 'launch', 'mission_node.launch.py')),
+        launch_arguments={
+            'use_sim_time': 'true',
+            'use_heading': LaunchConfiguration('use_heading'),
+            'mission_file': LaunchConfiguration('mission_file'),
+        }.items(),
+        condition=IfCondition(LaunchConfiguration('use_mission')),
+    )
+
     return LaunchDescription([
         robot_namespace_arg,
         use_heading_arg,
+        use_safety_arg,
+        use_odometry_fuser_arg,
+        use_reset_service_arg,
+        use_mission_arg,
+        mission_file_arg,
         *env_vars,
 
         # Core simulation
@@ -185,6 +258,13 @@ def generate_launch_description():
 
         # Heading control
         heading_launch,
+
+        # Safety, odometry and utilities
+        safety_launch,
+        odometry_launch,
+        distance_launch,
+        reset_launch,
+        mission_launch,
 
         # Launch gazebo.control.py in a new terminal when a display is available
         OpaqueFunction(function=launch_gazebo_control_in_terminal),

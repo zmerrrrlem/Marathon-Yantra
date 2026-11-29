@@ -1,0 +1,6 @@
+mission:
+  - {init: {}}
+  - {walk: {distance: 50.0, speed: 0.06}}
+  - {turn: {angle_deg: 90.0}}
+  - {walk: {distance: 50.0, speed: 0.06}}
+  - {stop: {}}

@@ -56,6 +56,11 @@
     <depend>quintic_walk_parameters</depend>
     <depend>yantra_heading</depend>
 
+    <exec_depend>yantra_safety</exec_depend>
+    <exec_depend>yantra_odometry_fuser</exec_depend>
+    <exec_depend>yantra_mission</exec_depend>
+    <exec_depend>yantra_control</exec_depend>
+
     <!-- <exec_depend>plotjuggler</exec_depend> -->
     <!-- <exec_depend>yantra_odometry</exec_depend> -->
     <exec_depend>ros2launch</exec_depend>

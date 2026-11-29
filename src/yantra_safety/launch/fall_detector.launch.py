@@ -56,6 +56,12 @@ def generate_launch_description():
         description='Whether fall detection is enabled'
     )
 
+    use_sim_time_arg = DeclareLaunchArgument(
+        'use_sim_time',
+        default_value='true',
+        description='Use simulation (clock) time'
+    )
+
     return LaunchDescription([
         imu_topic_arg,
         tilt_warn_arg,
@@ -65,6 +71,7 @@ def generate_launch_description():
         confirm_time_arg,
         recover_time_arg,
         enabled_arg,
+        use_sim_time_arg,
 
         Node(
             package='yantra_safety',
@@ -80,6 +87,7 @@ def generate_launch_description():
                 'confirm_time': LaunchConfiguration('confirm_time'),
                 'recover_time': LaunchConfiguration('recover_time'),
                 'enabled': LaunchConfiguration('enabled'),
+                'use_sim_time': LaunchConfiguration('use_sim_time'),
             }],
         ),
     ])
