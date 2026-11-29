@@ -167,12 +167,12 @@ walking:
         type: string
         description: "The frame in which the odometry is published"
         read_only: true
-        default_value: "base"
+        default_value: "base_link"
       base_link_frame:
         type: string
         description: "The robots base link frame name"
         read_only: true
-        default_value: "base"
+        default_value: "base_link"
       r_sole_frame:
         type: string
         description: "The robot right sole frame name"
@@ -217,6 +217,10 @@ walking:
     publish_odom_tf:
       type: bool
       description: "Publish the odom -> base_link transform from the walk engine. Enable only in simulation/debug, disable when an odometry fuser publishes odom -> base_link"
+      default_value: false
+    arm_swing_enabled:
+      type: bool
+      description: "Send arm swing (shoulder/elbow) commands to counter yaw torque while walking; helps heading hold"
       default_value: false
     max_step_x:
       type: double

@@ -28,6 +28,8 @@ from rcl_interfaces.msg import SetParametersResult
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Empty, Float64, Int32
 
+from yantra_msgs.msg import RobotControlState
+
 from yantra_heading.core import HeadingCore, HeadingParams, STATE_NAMES, Twist2D
 
 # Angle-valued parameters are exposed in degrees for easier tuning
@@ -72,8 +74,12 @@ class HeadingController(Node):
         self.create_subscription(Float64, '/heading/turn_deg', self._turn_deg_cb, 10)
         self.create_subscription(Empty, '/heading/cancel', self._cancel_cb, 10)
         self.create_subscription(Float64, '/heading/set_target', self._set_target_cb, 10)
+        # Fall safety: abort any active turn when the robot is falling / getting up
+        self.create_subscription(RobotControlState, 'robot_state', self._robot_state_cb, 10)
 
         self.cmd_pub = self.create_publisher(Twist, gp('output_topic').value, 10)
+
+        self.robot_state = None
         self.state_pub = self.create_publisher(Int32, '/heading/state', 10)
         self.target_pub = self.create_publisher(Float64, '/heading/target_yaw', 10)
         self.error_pub = self.create_publisher(Float64, '/heading/error', 10)
@@ -126,6 +132,10 @@ class HeadingController(Node):
 
     def _set_target_cb(self, msg):
         self.core.set_heading(msg.data, self._now())
+
+    def _robot_state_cb(self, msg):
+        self.robot_state = msg.state
+        self.core.robot_state = msg.state
 
     # ---------------------------------------------------------------- timer
     def _timer_cb(self):

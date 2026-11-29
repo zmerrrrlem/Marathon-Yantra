@@ -121,6 +121,8 @@ class HeadingCore:
         self.integral = 0.0
         self.last_update = None
         self.error = 0.0
+        # robot_state from /robot_state (0 CONTROLLABLE, 1 FALLING, 2 FALLEN, 3 GETTING_UP, ...)
+        self.robot_state = None
 
     # ------------------------------------------------------------------ inputs
     def on_cmd(self, cmd, now):
@@ -235,6 +237,11 @@ class HeadingCore:
         """Advance the state machine. Returns the Twist2D to send, or None to send nothing."""
         dt = 0.0 if self.last_update is None else max(0.0, now - self.last_update)
         self.last_update = now
+
+        # Fall safety: abort any active turn if the robot is falling / getting up
+        if self.state in (TURNING, SETTLING) and self.robot_state in (1, 2, 3):
+            self._abort('turn aborted: robot state %d' % self.robot_state, now)
+            return self.update(now)
 
         if self.state in (TURNING, SETTLING):
             return self._update_turn(now, dt)

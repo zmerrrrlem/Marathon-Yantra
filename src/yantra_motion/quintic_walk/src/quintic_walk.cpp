@@ -755,10 +755,10 @@ namespace quintic_walk
         last_request_ = current_request_;
 
         // perform all the actual calculations
-        yantra_msgs::msg::JointCommand joint_goals = step(dt);
-
         if (robot_state_ == yantra_msgs::msg::RobotControlState::WALKING_INIT) {
-
+          // Smooth move to the start pose. During this phase the engine is reset and driven
+          // toward the initial pose only; do not also run the normal step path, which would
+          // overwrite the smoothed joint goals with raw walk-engine output.
           yantra_msgs::msg::JointCommand joint_goals = initial_position(dt);
 
           // Only the leg joints come out of IK; never index past what was actually returned
@@ -786,44 +786,50 @@ namespace quintic_walk
             mot_cont_ = 100;
           }
         }
+        else {
+          yantra_msgs::msg::JointCommand joint_goals = step(dt);
 
-        if (walk_engine_->getState() != WalkState::IDLE) {
-          pub_controller_command_->publish(joint_goals);
-          init_position_ = false;
+          if (walk_engine_->getState() != WalkState::IDLE) {
+            pub_controller_command_->publish(joint_goals);
+            init_position_ = false;
 
-          // Pass the IK output (leg joints only) to the hardware interface, looked up by name.
-          // Iterate over what IK actually returned so an empty/short result can never index out of bounds.
-          const size_t n_goals = std::min(joint_goals.joint_names.size(), joint_goals.positions.size());
-          for (size_t i = 0; i < n_goals; ++i) {
-            writeJointCommand(joint_goals.joint_names[i], joint_goals.positions[i]);
-          }
-          // set command for the hands
-          double r_sho_pitch;
-          double l_sho_pitch;
-          walk_engine_->computeArmAngle(r_sho_pitch, l_sho_pitch);
-          // command_interfaces_[joint_map_["r_sho_pitch"]].set_value(r_sho_pitch);
-          // command_interfaces_[joint_map_["l_sho_pitch"]].set_value(l_sho_pitch);
-          // command_interfaces_[joint_map_["r_el"]].set_value(-120 * M_PI / 180.0);
-          // command_interfaces_[joint_map_["l_el"]].set_value(120 * M_PI / 180.0);
+            // Pass the IK output (leg joints only) to the hardware interface, looked up by name.
+            // Iterate over what IK actually returned so an empty/short result can never index out of bounds.
+            const size_t n_goals = std::min(joint_goals.joint_names.size(), joint_goals.positions.size());
+            for (size_t i = 0; i < n_goals; ++i) {
+              writeJointCommand(joint_goals.joint_names[i], joint_goals.positions[i]);
+            }
+            // set command for the hands
+            double r_sho_pitch;
+            double l_sho_pitch;
+            walk_engine_->computeArmAngle(r_sho_pitch, l_sho_pitch);
+            if (config_.node.arm_swing_enabled) {
+              // Arm swing cancels yaw torque at speed, which also eases heading hold.
+              writeJointCommand("r_sho_pitch", r_sho_pitch);
+              writeJointCommand("l_sho_pitch", l_sho_pitch);
+              writeJointCommand("r_el", -120.0 * M_PI / 180.0);
+              writeJointCommand("l_el", 120.0 * M_PI / 180.0);
+            }
 
-          // RCLCPP_INFO(node_->get_logger(), "r_sho_pitch: %.2f, l_sho_pitch: %.2f", r_sho_pitch, l_sho_pitch);
+            // RCLCPP_INFO(node_->get_logger(), "r_sho_pitch: %.2f, l_sho_pitch: %.2f", r_sho_pitch, l_sho_pitch);
 
-          // publish current support state
-          biped_interfaces::msg::Phase support_state;
-          if (walk_engine_->isDoubleSupport()) {
-            support_state.phase = biped_interfaces::msg::Phase::DOUBLE_STANCE;
-          }
-          else if (walk_engine_->isLeftSupport()) {
-            support_state.phase = biped_interfaces::msg::Phase::LEFT_STANCE;
-          }
-          else {
-            support_state.phase = biped_interfaces::msg::Phase::RIGHT_STANCE;
-          }
-          // publish if foot changed
-          if (current_support_foot_ != support_state.phase) {
-            support_state.header.stamp = node_->get_clock()->now();
-            pub_support_->publish(support_state);
-            current_support_foot_ = support_state.phase;
+            // publish current support state
+            biped_interfaces::msg::Phase support_state;
+            if (walk_engine_->isDoubleSupport()) {
+              support_state.phase = biped_interfaces::msg::Phase::DOUBLE_STANCE;
+            }
+            else if (walk_engine_->isLeftSupport()) {
+              support_state.phase = biped_interfaces::msg::Phase::LEFT_STANCE;
+            }
+            else {
+              support_state.phase = biped_interfaces::msg::Phase::RIGHT_STANCE;
+            }
+            // publish if foot changed
+            if (current_support_foot_ != support_state.phase) {
+              support_state.header.stamp = node_->get_clock()->now();
+              pub_support_->publish(support_state);
+              current_support_foot_ = support_state.phase;
+            }
           }
         }
       }
