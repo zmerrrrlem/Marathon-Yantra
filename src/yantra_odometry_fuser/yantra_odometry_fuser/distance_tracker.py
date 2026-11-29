@@ -19,6 +19,7 @@ Parameters:
   fallback_after         seconds without preferred odometry before falling back (0.5)
   publish_rate           rate of /walk_distance_m and /walk_distance_completed (10.0)
   reset_service          create /walk_distance_reset (true)
+  anchor_distance        metres between counted points; filters trunk sway (0.10)
 """
 
 import math
@@ -43,6 +44,10 @@ class DistanceTracker(Node):
         self.declare_parameter('fallback_after', 0.5)
         self.declare_parameter('publish_rate', 10.0)
         self.declare_parameter('reset_service', True)
+        # Walk odometry follows the trunk, which sways sideways every step. Summing every
+        # sample counts that zigzag (~25 % too much at 0.06 m/s), so a segment is only
+        # added once the robot is this far from the last counted point.
+        self.declare_parameter('anchor_distance', 0.10)
 
         self.target_distance = self.get_parameter('target_distance').value
         self.odom_topic = self.get_parameter('odom_topic').value
@@ -50,6 +55,7 @@ class DistanceTracker(Node):
         self.fallback_after = self.get_parameter('fallback_after').value
         publish_rate = self.get_parameter('publish_rate').value
         self.reset_service_enabled = self.get_parameter('reset_service').value
+        self.anchor_distance = max(0.0, float(self.get_parameter('anchor_distance').value))
 
         # --- State ---
         self.total_distance = 0.0
@@ -100,19 +106,22 @@ class DistanceTracker(Node):
         pos = msg.pose.pose.position
         current = (pos.x, pos.y)
 
-        # Do not add a jump when switching between odometry sources.
-        if self._last_pos is not None and self._last_source == source:
-            dx = current[0] - self._last_pos[0]
-            dy = current[1] - self._last_pos[1]
-            segment = math.hypot(dx, dy)
-            # Reject teleports (resets, simulation glitches).
-            if segment < 1.0:
-                self.total_distance += segment
-        elif self._last_pos is not None:
-            self.get_logger().info('distance source switched to %s' % source)
+        # _last_pos is the anchor: the last point that was counted.
+        if self._last_pos is None or self._last_source != source:
+            # First sample, or switched source: re-anchor without adding a jump
+            if self._last_pos is not None:
+                self.get_logger().info('distance source switched to %s' % source)
+            self._last_pos = current
+            self._last_source = source
+            return
 
-        self._last_pos = current
-        self._last_source = source
+        segment = math.hypot(current[0] - self._last_pos[0], current[1] - self._last_pos[1])
+        if segment >= 1.0:
+            # Teleport (odometry reset, simulation glitch): re-anchor, do not count
+            self._last_pos = current
+        elif segment >= self.anchor_distance:
+            self.total_distance += segment
+            self._last_pos = current
 
         if not self.completed and self.total_distance >= self.target_distance:
             self.completed = True
