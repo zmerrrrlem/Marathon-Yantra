@@ -190,11 +190,9 @@ namespace quintic_walk
 
     WalkRequest request(current_request_);
 
-    // update walk engine response
-    if (got_new_goals_) {
-      got_new_goals_ = false;
-      walk_engine_->setGoals(request);
-    }
+    // update walk engine response - always update goals so walkable_state is current
+    // (got_new_goals_ only tracks new cmd_vel, but walkable_state changes from robot_state_)
+    walk_engine_->setGoals(request);
     checkPhaseRestAndReset();
     current_response_ = walk_engine_->update(dt);
 
@@ -433,7 +431,17 @@ namespace quintic_walk
     // Calculate ema (exponential moving average) of y (sideways) acceleration in a time-independet manner
     if (last_imu_measurement_time_) {
       auto time_delta = rclcpp::Time(msg->header.stamp) - last_imu_measurement_time_.value();
-      double exponent_in_s = -time_delta.nanoseconds() / (config_.node.imu_y_acc_tau * 1e9);
+      // Clamp time_delta to non-negative and tau > 0 to avoid division by zero / invalid alpha
+      double tau = config_.node.imu_y_acc_tau;
+      if (tau <= 0.0) {
+        // skip EMA update when tau is zero or negative
+        last_imu_measurement_time_ = rclcpp::Time(msg->header.stamp);
+        return;
+      }
+      double exponent_in_s = -time_delta.nanoseconds() / (tau * 1e9);
+      // Clamp exponent to reasonable range to avoid alpha becoming negative or inf
+      if (exponent_in_s < -100.0) exponent_in_s = -100.0;
+      if (exponent_in_s > 100.0) exponent_in_s = 100.0;
       double alpha = 1 - std::exp(exponent_in_s);
 
       imu_y_acc = msg->linear_acceleration.y * alpha + imu_y_acc * (1 - alpha);
@@ -494,8 +502,12 @@ namespace quintic_walk
     current_request_.linear_orders = { step[0], step[1], step[2] };
     current_request_.angular_z = step[3];
 
-    // special command to completely stop the walking
-    current_request_.stop_walk = msg->angular.x != 0;
+    // If the twist is effectively zero, treat as stop to prevent marching in place.
+    // Otherwise respect the angular.x stop command for explicit stop signals.
+    double lin_abs = std::max({std::abs(msg->linear.x), std::abs(msg->linear.y), std::abs(msg->linear.z)});
+    double ang_abs = std::max({std::abs(msg->angular.x), std::abs(msg->angular.y), std::abs(msg->angular.z)});
+    bool is_zero_twist = (lin_abs < 1e-3 && ang_abs < 1e-3);
+    current_request_.stop_walk = is_zero_twist || (msg->angular.x != 0);
   }
 
   void QuinticWalk::checkPhaseRestAndReset()
@@ -569,10 +581,17 @@ namespace quintic_walk
     odom_msg_.pose.pose.orientation = quat_msg;
 
     geometry_msgs::msg::Twist twist;
-    twist.linear.x = current_request_.linear_orders[0] * walk_engine_->getFreq() * 2 / config_.node.x_speed_multiplier;
-    twist.linear.y = current_request_.linear_orders[1] * walk_engine_->getFreq() / config_.node.y_speed_multiplier;
+    double x_multiplier = config_.node.x_speed_multiplier;
+    double y_multiplier = config_.node.y_speed_multiplier;
+    double yaw_multiplier = config_.node.yaw_speed_multiplier;
+    // Guard against zero multipliers to avoid inf/NaN in odometry
+    if (x_multiplier == 0.0) x_multiplier = 1.0;
+    if (y_multiplier == 0.0) y_multiplier = 1.0;
+    if (yaw_multiplier == 0.0) yaw_multiplier = 1.0;
+    twist.linear.x = current_request_.linear_orders[0] * walk_engine_->getFreq() * 2 / x_multiplier;
+    twist.linear.y = current_request_.linear_orders[1] * walk_engine_->getFreq() / y_multiplier;
     twist.linear.z = current_request_.linear_orders[2] * walk_engine_->getFreq() * 2;
-    twist.angular.z = current_request_.angular_z * walk_engine_->getFreq() * 2 / config_.node.yaw_speed_multiplier;
+    twist.angular.z = current_request_.angular_z * walk_engine_->getFreq() * 2 / yaw_multiplier;
 
     odom_msg_.twist.twist = twist;
 

@@ -76,6 +76,7 @@ namespace quintic_walk {
     // Copy walk engine state
     static const std::unordered_map<WalkState, std::string> state_string_mapping = {
         {WalkState::IDLE, "idle"},
+        {WalkState::INIT, "init"},
         {WalkState::START_MOVEMENT, "start_movement"},
         {WalkState::START_STEP, "start_step"},
         {WalkState::WALKING, "walking"},
@@ -83,7 +84,13 @@ namespace quintic_walk {
         {WalkState::KICK, "kick"},
         {WalkState::STOP_STEP, "stop_step"},
         {WalkState::STOP_MOVEMENT, "stop_movement"} };
-    msg.state.data = state_string_mapping.at(response.state);
+    auto it = state_string_mapping.find(response.state);
+    if (it != state_string_mapping.end()) {
+      msg.state.data = it->second;
+    }
+    else {
+      msg.state.data = "unknown";
+    }
     msg.state_number = static_cast<int>(response.state);
 
     // Define current support foot frame

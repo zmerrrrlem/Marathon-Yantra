@@ -25,7 +25,7 @@ void SmoothSpline::computeSplines() {
     return;
   }
 
-  std::sort(points_.begin(), points_.end(),
+  std::stable_sort(points_.begin(), points_.end(),
             [](const Point &p_1, const Point &p_2) -> bool { return p_1.time < p_2.time; });
 
   for (size_t i = 1; i < points_.size(); i++) {
@@ -40,6 +40,7 @@ void SmoothSpline::computeSplines() {
 }
 
 void SmoothSpline::importCallBack() {
+  points_.clear();
   size_t size = Spline::splines_.size();
   if (size == 0) {
     return;

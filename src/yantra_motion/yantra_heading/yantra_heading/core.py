@@ -37,7 +37,7 @@ STATE_NAMES = {
 # quintic_walk WalkState enum (walk_utils.hpp):
 # PAUSED, INIT, IDLE, START_MOVEMENT, WALKING, STOP_MOVEMENT, START_STEP, STOP_STEP, KICK
 WALK_STATE_WALKING = 4
-STEPPING_STATES = (3, 4, 6)
+STEPPING_STATES = (3, 4, 5, 6, 7, 8)  # START_MOVEMENT, WALKING, STOP_MOVEMENT, START_STEP, STOP_STEP, KICK
 
 
 def wrap_angle(angle):
@@ -238,59 +238,61 @@ class HeadingCore:
         dt = 0.0 if self.last_update is None else max(0.0, now - self.last_update)
         self.last_update = now
 
-        # Fall safety: abort any active turn if the robot is falling / getting up
-        if self.state in (TURNING, SETTLING) and self.robot_state in (1, 2, 3):
-            self._abort('turn aborted: robot state %d' % self.robot_state, now)
-            return self.update(now)
+        # Loop until the state machine reaches a terminal state
+        while True:
+            # Fall safety: abort any active turn if the robot is falling / getting up
+            if self.state in (TURNING, SETTLING) and self.robot_state in (1, 2, 3):
+                self._abort('turn aborted: robot state %d' % self.robot_state, now)
+                continue
 
-        if self.state in (TURNING, SETTLING):
-            return self._update_turn(now, dt)
+            if self.state in (TURNING, SETTLING):
+                return self._update_turn(now, dt)
 
-        if self.state in (DONE, ABORTED):
-            if now - self.state_since >= self.p.done_hold_off:
-                self._set_state(PASSTHROUGH, now)
-            else:
-                # Brief neutral hold-off: keep the operator's translation, no yaw
-                self.correction = 0.0
-                if self.cmd_in is None:
-                    return Twist2D()
+            if self.state in (DONE, ABORTED):
+                if now - self.state_since >= self.p.done_hold_off:
+                    self._set_state(PASSTHROUGH, now)
+                else:
+                    # Brief neutral hold-off: keep the operator's translation, no yaw
+                    self.correction = 0.0
+                    if self.cmd_in is None:
+                        return Twist2D()
+                    out = Twist2D(**vars(self.cmd_in))
+                    out.yaw_rate = 0.0
+                    return out
+
+            if self.cmd_in is None:
+                # Nothing commanded yet: do not publish, or a zero Twist would start the engine
+                return None
+
+            if self._hold_allowed(now):
+                if self.state != HOLD:
+                    # Latch the current heading unless one is already set (finished turn or set_heading)
+                    if self.target is None:
+                        self.target = self.yaw
+                    self._set_state(HOLD, now, 'holding heading %.1f deg' % math.degrees(self.target))
+                self.error = wrap_angle(self.target - self.yaw)
+                err = 0.0 if abs(self.error) < self.p.hold_deadband else self.error
+                # Integral with anti-windup: the I share alone can never exceed the correction limit
+                if self.p.hold_ki > 0.0:
+                    self.integral += err * dt
+                    i_limit = self.p.hold_max_rate / self.p.hold_ki
+                    self.integral = clamp(self.integral, i_limit)
+                desired = self.p.hold_kp * err + self.p.hold_ki * self.integral - self.p.hold_kd * self.yaw_rate
+                desired = clamp(desired, self.p.hold_max_rate)
+                corr = self._rate_limited(desired, dt)
                 out = Twist2D(**vars(self.cmd_in))
-                out.yaw_rate = 0.0
+                out.yaw_rate = self.cmd_in.yaw_rate + self.p.yaw_sign * corr
                 return out
 
-        if self.cmd_in is None:
-            # Nothing commanded yet: do not publish, or a zero Twist would start the engine
-            return None
-
-        if self._hold_allowed(now):
-            if self.state != HOLD:
-                # Latch the current heading unless one is already set (finished turn or set_heading)
-                if self.target is None:
-                    self.target = self.yaw
-                self._set_state(HOLD, now, 'holding heading %.1f deg' % math.degrees(self.target))
-            self.error = wrap_angle(self.target - self.yaw)
-            err = 0.0 if abs(self.error) < self.p.hold_deadband else self.error
-            # Integral with anti-windup: the I share alone can never exceed the correction limit
-            if self.p.hold_ki > 0.0:
-                self.integral += err * dt
-                i_limit = self.p.hold_max_rate / self.p.hold_ki
-                self.integral = clamp(self.integral, i_limit)
-            desired = self.p.hold_kp * err + self.p.hold_ki * self.integral - self.p.hold_kd * self.yaw_rate
-            desired = clamp(desired, self.p.hold_max_rate)
-            corr = self._rate_limited(desired, dt)
-            out = Twist2D(**vars(self.cmd_in))
-            out.yaw_rate = self.cmd_in.yaw_rate + self.p.yaw_sign * corr
-            return out
-
-        if self.state != PASSTHROUGH:
-            self._set_state(PASSTHROUGH, now)
-        # Forget the latched heading whenever the operator steers or stops the robot,
-        # so the next hold latches the heading the robot actually has then
-        if abs(self.cmd_in.yaw_rate) > self.p.operator_yaw_threshold or self.cmd_in.stop != 0.0:
-            self.target = None
-        self.correction = 0.0
-        self.error = 0.0
-        return Twist2D(**vars(self.cmd_in))
+            if self.state != PASSTHROUGH:
+                self._set_state(PASSTHROUGH, now)
+            # Forget the latched heading whenever the operator steers or stops the robot,
+            # so the next hold latches the heading the robot actually has then
+            if abs(self.cmd_in.yaw_rate) > self.p.operator_yaw_threshold or self.cmd_in.stop != 0.0:
+                self.target = None
+            self.correction = 0.0
+            self.error = 0.0
+            return Twist2D(**vars(self.cmd_in))
 
     def _update_turn(self, now, dt):
         elapsed = now - self.turn_start

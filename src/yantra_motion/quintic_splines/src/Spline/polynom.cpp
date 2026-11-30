@@ -22,7 +22,10 @@ std::vector<double> &Polynom::getCoefs() { return coefs_; }
 const double &Polynom::operator()(size_t index) const { return coefs_.at(index); }
 double &Polynom::operator()(size_t index) { return coefs_.at(index); }
 
-size_t Polynom::degree() const { return coefs_.size() - 1; }
+size_t Polynom::degree() const {
+  if (coefs_.empty()) return 0;
+  return coefs_.size() - 1;
+}
 
 double Polynom::pos(double x) const {
   double xx = 1.0;
@@ -77,6 +80,7 @@ void Polynom::operator+=(const Polynom &p) {
 }
 
 void Polynom::shift(double delta) {
+  if (coefs_.empty()) return;
   Polynom n(coefs_.size() - 1);
   n.coefs_[0] = coefs_[0];
 

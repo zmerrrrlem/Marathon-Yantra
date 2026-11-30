@@ -7,6 +7,7 @@ https://github.com/Rhoban/model/
 
 #include <iomanip>
 #include <stdexcept>
+#include <cmath>
 
 namespace quintic_splines {
 
@@ -60,11 +61,21 @@ void Spline::importData(std::istream &is) {
     is >> max;
     if (!is.good()) break;
     is >> size;
+    if (!is.good()) break;
+    // Validate size and interval
+    if (size == 0 || min > max) {
+      is_format_error = true;
+      break;
+    }
     // Load polynom coeficients
     p.getCoefs().resize(size);
     for (size_t i = 0; i < size; i++) {
       if (!is.good()) break;
       is >> p.getCoefs()[i];
+    }
+    if (!is.good()) {
+      is_format_error = true;
+      break;
     }
     // Save spline part
     is_format_error = false;
@@ -111,29 +122,40 @@ double Spline::interpolation(double x, double (Polynom::*func)(double) const) co
   if (x >= splines_.back().max) {
     x = splines_.back().max;
   }
-  // Bijection spline search
+  // Bijection spline search - binary search with proper loop termination
   size_t index_low = 0;
   size_t index_up = splines_.size() - 1;
-  while (index_low != index_up) {
-    size_t index = (index_up + index_low) / 2;
+  size_t found_index = splines_.size(); // sentinel "not found"
+  while (index_low <= index_up) {
+    size_t index = (index_low + index_up) / 2;
     if (x < splines_[index].min) {
       index_up = index - 1;
     } else if (x > splines_[index].max) {
       index_low = index + 1;
     } else {
-      index_up = index;
-      index_low = index;
+      // x is within splines_[index] range
+      found_index = index;
+      break;
+    }
+  }
+  if (found_index == splines_.size()) {
+    // x not found in any part - return extrapolated/clamped value from closest part
+    if (x < splines_.front().min) {
+      return (splines_[0].polynom.*func)(x - splines_[0].min);
+    }
+    else {
+      return (splines_.back().polynom.*func)(x - splines_.back().max);
     }
   }
   // Compute and return spline value
-  return (splines_[index_up].polynom.*func)(x - splines_[index_up].min);
+  return (splines_[found_index].polynom.*func)(x - splines_[found_index].min);
 }
 
 double Spline::interpolationMod(double x, double (Polynom::*func)(double) const) const {
   if (x < 0.0) {
-    x = 1.0 + (x - ((int)x / 1));
+    x = x - std::floor(x);
   } else if (x > 1.0) {
-    x = (x - ((int)x / 1));
+    x = x - std::floor(x);
   }
   return interpolation(x, func);
 }

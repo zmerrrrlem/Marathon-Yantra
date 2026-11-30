@@ -266,13 +266,12 @@ namespace quintic_walk {
 
     if (state == WalkState::IDLE) {
       // we don't need to build trajectories in idle, just reset everything
+      // Invariant: phase < 0.5 -> left support, phase >= 0.5 -> right support
       if (phase < 0.5) {
-        is_left_support_foot_ = false;
-        last_phase_ = 0.49999;
+        is_left_support_foot_ = true;
       }
       else {
-        is_left_support_foot_ = true;
-        last_phase_ = 1.0;
+        is_left_support_foot_ = false;
       }
       phase_ = phase;
 
@@ -304,11 +303,9 @@ namespace quintic_walk {
     else {
       if (phase >= 0.5) {
         is_left_support_foot_ = false;
-        last_phase_ = 0.49999;
       }
       else {
         is_left_support_foot_ = true;
-        last_phase_ = 1.0;
       }
       phase_ = phase;
 
@@ -322,16 +319,8 @@ namespace quintic_walk {
           {WalkState::KICK, TrajectoryType::KICK} };
       buildTrajectories(trajectory_type_mapping.at(state));
 
-      // now switch them again
-      if (phase >= 0.5) {
-        is_left_support_foot_ = true;
-        last_phase_ = 1.0;
-      }
-      else {
-        is_left_support_foot_ = false;
-        last_phase_ = 0.49999;
-      }
-
+      // invariant: phase < 0.5 -> left support, phase >= 0.5 -> right support
+      // (already set correctly above; this block was a no-op duplicate with inverted logic)
       if (reset_odometry) {
         // move left and right in world by foot distance for correct initialization
         left_in_world_.setIdentity();
