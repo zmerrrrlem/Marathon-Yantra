@@ -1,19 +1,23 @@
 """Launch the YAML mission sequencer."""
 
-import os
-
-from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
     mode = LaunchConfiguration('mode')
-    default_mission = os.path.join(
-        get_package_share_directory('yantra_mission'), 'config', 'modes', mode, 'mission.yaml')
+    default_mission = PathJoinSubstitution([
+        FindPackageShare('yantra_mission'),
+        'config', 'modes', ['mission_', mode, '.yaml'],
+    ])
 
+    mode_arg = DeclareLaunchArgument(
+        'mode', default_value='marathon',
+        choices=['marathon', 'sprint'],
+        description='Mission mode: marathon (resume after fall) or sprint (stop on fall)')
     mission_file_arg = DeclareLaunchArgument(
         'mission_file', default_value=default_mission,
         description='Path to the mission YAML file')
@@ -31,6 +35,7 @@ def generate_launch_description():
         description='Use simulation (clock) time')
 
     return LaunchDescription([
+        mode_arg,
         mission_file_arg,
         auto_start_arg,
         use_heading_arg,
