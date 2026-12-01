@@ -2,7 +2,6 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
-from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -13,7 +12,6 @@ def launch_setup(context, *args, **kwargs):
     video_device = LaunchConfiguration('video_device').perform(context)
     with_motion = LaunchConfiguration('with_motion').perform(context).lower() == 'true'
 
-    bringup_dir = get_package_share_directory('yantra_bringup')
     deeplearning_dir = get_package_share_directory('yantra_vision_deeplearning')
 
     default_model = os.path.join(deeplearning_dir, 'models', 'FL3_openvino_int8')
