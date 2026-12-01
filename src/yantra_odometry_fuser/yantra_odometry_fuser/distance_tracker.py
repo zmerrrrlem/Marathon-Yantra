@@ -61,11 +61,9 @@ class DistanceTracker(Node):
         self.total_distance = 0.0
         self.completed = False
         self._last_pos = None
-        # Per-source last position and source tracking, so alternation between preferred
-        # and fallback does not re-anchor on every message.
+        # Last accepted anchor and its source; a source switch re-anchors without
+        # counting the jump between the two odometry streams.
         self._last_source = None
-        self._preferred_pos = None
-        self._raw_pos = None
         self._preferred_last_time = None
 
         # --- Publishers ---
@@ -110,35 +108,14 @@ class DistanceTracker(Node):
         pos = msg.pose.pose.position
         current = (pos.x, pos.y)
 
-        # Explicitly detect non-finite input and re-anchor without counting
-        if math.isnan(current[0]) or math.isnan(current[1]) or math.isinf(current[0]) or math.isinf(current[1]):
-            # Non-finite position: re-anchor but do not count a segment
-            if self._last_source != source or self._last_pos is None:
-                self._last_pos = current
-                self._last_source = source
+        # Ignore non-finite samples and keep the last valid anchor. The next finite
+        # sample still measures from it, so a single bad message cannot poison tracking.
+        if not all(math.isfinite(v) for v in current):
             return
 
-        # Determine if this is a source switch
-        is_switch = (self._last_source != source) if self._last_source is not None else True
-
-        if source == 'filtered':
-            # Use preferred position for this source if available, otherwise current
-            if self._preferred_pos is not None:
-                last_pos = self._preferred_pos
-            else:
-                last_pos = self._last_pos if self._last_pos is not None else current
-            self._preferred_pos = current
-        else:
-            # raw source
-            if self._raw_pos is not None:
-                last_pos = self._raw_pos
-            else:
-                last_pos = self._last_pos if self._last_pos is not None else current
-            self._raw_pos = current
-
-        if is_switch or self._last_pos is None:
+        if self._last_pos is None or self._last_source != source:
             # First sample, or switched source: re-anchor without adding a jump
-            if self._last_pos is not None and is_switch:
+            if self._last_pos is not None:
                 self.get_logger().info('distance source switched to %s' % source)
             self._last_pos = current
             self._last_source = source
