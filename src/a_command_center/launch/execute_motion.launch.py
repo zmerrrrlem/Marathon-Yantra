@@ -1,16 +1,16 @@
 
 import os
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction, ExecuteProcess
-from launch.actions import RegisterEventHandler
-from launch.event_handlers import OnProcessStart
+from launch.actions import (
+    DeclareLaunchArgument, ExecuteProcess, GroupAction, IncludeLaunchDescription,
+    LogInfo, TimerAction,
+)
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch.actions import LogInfo
-from launch_ros.actions import GroupAction
-from launch.conditions import IfCondition
-from launch_ros.actions import PushRosNamespace, Node
+from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+from launch_ros.substitutions import FindPackageShare
 
 
 
@@ -96,7 +96,8 @@ def generate_launch_description():
             ])
         ),
         launch_arguments={
-            'walk_package': walk_package
+            'walk_package': walk_package,
+            'mode': mode,
         }.items()
     ) 
 
@@ -115,7 +116,7 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([FindPackageShare('yantra_heading'), 'launch', 'heading.launch.py'])
         ),
-        launch_arguments={'use_sim_time': 'false'}.items(),
+        launch_arguments={'use_sim_time': 'false', 'mode': mode}.items(),
         condition=IfCondition(LaunchConfiguration('use_heading'))
     )
 
@@ -140,6 +141,7 @@ def generate_launch_description():
         optional_actions.append(auxiliary_node)
 
     return LaunchDescription([
+        mode_arg,
         LogInfo(msg=['MODE: ', mode]),
         GroupAction([
             # PushRosNamespace(robot_name),   # removed: run in the global namespace
