@@ -71,7 +71,7 @@ def launch_setup(context, *args, **kwargs):
     if with_motion:
         walking_mode = 'sprint' if mode == 'sprint' else 'marathon'
         actions.append(LogInfo(msg="Bringing up Yantra motion controllers..."))
-        cmd_center_dir = get_package_share_directory('a_command_center')
+        cmd_center_dir = get_package_share_directory('command_center')
         motion_launch = os.path.join(cmd_center_dir, 'launch', 'execute_motion.launch.py')
         if os.path.exists(motion_launch):
             actions.append(
