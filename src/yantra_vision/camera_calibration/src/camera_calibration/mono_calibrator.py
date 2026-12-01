@@ -112,7 +112,7 @@ class MonoCalibrator(Calibrator):
 
         if self.pattern == Patterns.ChArUco:
             if self.camera_model == CAMERA_MODEL.FISHEYE:
-                raise NotImplemented(
+                raise NotImplementedError(
                     "Can't perform fisheye calibration with ChArUco board")
 
             reproj_err, self.intrinsics, self.distortion, rvecs, tvecs = cv2.aruco.calibrateCameraCharuco(
