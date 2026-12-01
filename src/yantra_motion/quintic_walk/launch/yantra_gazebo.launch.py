@@ -116,10 +116,18 @@ def generate_launch_description():
         "use_mission", default_value="false",
         description='Launch the mission sequencer (does not auto-start)'
     )
+    mode = LaunchConfiguration('mode')
+    mode_arg = DeclareLaunchArgument(
+        "mode", default_value="marathon",
+        choices=["sprint", "marathon"],
+        description='Walking/mission mode: sprint or marathon'
+    )
     mission_file_arg = DeclareLaunchArgument(
         "mission_file",
-        default_value=os.path.join(
-            get_package_share_directory('yantra_mission'), 'config', 'mission.yaml'),
+        default_value=PathJoinSubstitution([
+            FindPackageShare('yantra_mission'), 'config', 'modes',
+            ['mission_', mode, '.yaml'],
+        ]),
         description='Mission YAML used when use_mission:=true'
     )
 
@@ -129,7 +137,6 @@ def generate_launch_description():
     robot_description = process_file(robot_xacro_path, mappings={'sim_mode': 'true'}).toxml()
 
     # Mode configuration
-    mode = LaunchConfiguration('mode')
     gazebo_walking_params = PathJoinSubstitution(
         [FindPackageShare('quintic_walk'), 'config', 'gazebo_sim', 'modes', mode, 'walking.yaml']
     )
@@ -242,7 +249,10 @@ def generate_launch_description():
     heading_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(
             get_package_share_directory('yantra_heading'), 'launch', 'heading.launch.py')),
-        launch_arguments={'use_sim_time': 'true'}.items(),
+        launch_arguments={
+            'use_sim_time': 'true',
+            'mode': LaunchConfiguration('mode'),
+        }.items(),
         condition=IfCondition(LaunchConfiguration('use_heading')),
     )
 
@@ -286,6 +296,7 @@ def generate_launch_description():
             'use_sim_time': 'true',
             'use_heading': LaunchConfiguration('use_heading'),
             'mission_file': LaunchConfiguration('mission_file'),
+            'mode': LaunchConfiguration('mode'),
         }.items(),
         condition=IfCondition(LaunchConfiguration('use_mission')),
     )
@@ -297,6 +308,7 @@ def generate_launch_description():
         use_odometry_fuser_arg,
         use_reset_service_arg,
         use_mission_arg,
+        mode_arg,
         mission_file_arg,
         world_arg,
         use_camera_bridge_arg,
