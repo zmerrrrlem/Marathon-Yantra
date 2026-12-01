@@ -88,6 +88,7 @@ class MissionNode(Node):
         self.declare_parameter('turn_timeout_s', 60.0)
         self.declare_parameter('fall_pause_enabled', True)
         self.declare_parameter('resume_settle_s', 1.0)
+        self.declare_parameter('mode', 'marathon')
 
         self.mission_file = self.get_parameter('mission_file').value
         self.auto_start = bool(self.get_parameter('auto_start').value)
@@ -96,6 +97,7 @@ class MissionNode(Node):
         cmd_rate = max(1.0, float(self.get_parameter('cmd_rate_hz').value))
         self.init_time_s = float(self.get_parameter('init_time_s').value)
         self.turn_timeout_s = float(self.get_parameter('turn_timeout_s').value)
+        self.mode = self.get_parameter('mode').value
         self.fall_pause_enabled = bool(self.get_parameter('fall_pause_enabled').value)
         self.resume_settle_s = float(self.get_parameter('resume_settle_s').value)
 
@@ -184,7 +186,7 @@ class MissionNode(Node):
                     self.get_logger().warn('skipping malformed mission step: %r' % (raw,))
                     continue
                 kind, args = next(iter(raw.items()))
-                if kind not in ('init', 'walk', 'turn', 'stop'):
+                if kind not in ('init', 'walk', 'turn', 'stop', 'walk_backward'):
                     self.get_logger().warn('skipping unknown mission action: %s' % kind)
                     continue
                 steps.append((kind, args or {}))
@@ -205,14 +207,23 @@ class MissionNode(Node):
         if self.mission_state != MISSION_RUNNING:
             return
         if msg.state in UNSAFE_ROBOT_STATES:
-            if not self.paused:
+            if self.mode == 'marathon':
+                if not self.paused:
+                    self.get_logger().warn(
+                        'robot state %d: pausing mission' % msg.state)
+                    self._pause()
+            elif self.mode == 'sprint':
+                # Sprint: stop and stay stopped, do not pause mission
                 self.get_logger().warn(
-                    'robot state %d: pausing mission' % msg.state)
-                self._pause()
+                    'robot state %d: sprint fall - stopping and staying stopped' % msg.state)
+                self._publish_cmd(0.0, 0.0, 0.0, stop=True)
+                self._abort_mission('fall detected - sprint mode: stop and stay stopped')
         elif msg.state == RobotControlState.CONTROLLABLE and self.paused:
-            self.resume_at = self._now() + self.resume_settle_s
-            self.get_logger().info(
-                'robot controllable: resuming in %.1f s' % self.resume_settle_s)
+            if self.mode == 'marathon':
+                self.resume_at = self._now() + self.resume_settle_s
+                self.get_logger().info(
+                    'robot controllable: resuming in %.1f s' % self.resume_settle_s)
+            # Sprint: do not resume automatically
 
     def _odom_cb(self, msg):
         # Walk odometry follows the trunk, which sways sideways every step. Summing every
@@ -311,9 +322,11 @@ class MissionNode(Node):
         if kind == 'init':
             self._publish_robot_state(RobotControlState.WALKING_INIT)
 
-        elif kind == 'walk':
+        elif kind == 'walk_backward':
             self.step_odom_start = self.odom_distance
             self.step_topic_start = self._fresh_topic_distance()
+            # walk_backward is like walk but with negative speed; the step complete
+            # condition uses distance too, backward distance is positive magnitude
 
         elif kind == 'turn':
             if not self.use_heading:
@@ -362,15 +375,15 @@ class MissionNode(Node):
             if now - self.step_started >= self.init_time_s:
                 self._complete_step()
 
-        elif kind == 'walk':
+        elif kind == 'walk_backward':
             distance_goal = float(self.step.get('distance', 0.0))
             if distance_goal <= 0.0:
                 self._complete_step()
                 return
-            progress = self._walk_progress()
+            progress = self._walk_progress_backward()
             if progress >= distance_goal:
                 self.get_logger().info(
-                    'walk step complete: %.2f m (goal %.2f m)' % (progress, distance_goal))
+                    'walk backward step complete: %.2f m (goal %.2f m)' % (progress, distance_goal))
                 self._complete_step()
 
         elif kind == 'turn':
@@ -405,6 +418,24 @@ class MissionNode(Node):
             current = self.odom_distance - self.step_odom_start
         return self.walk_carry + max(current, 0.0)
 
+    def _walk_progress_backward(self):
+        """Distance progress for a walk_backward step.
+
+        Uses the same sources as _walk_progress but measures backward distance.
+        The distance goal is a positive magnitude; progress is how far backward
+        we have gone from the start position.
+        """
+        fresh = self._fresh_topic_distance()
+        if fresh is not None:
+            if self.step_topic_start is None:
+                self.step_topic_start = fresh
+            current = fresh - self.step_topic_start
+        else:
+            current = self.odom_distance - self.step_odom_start
+        # For backward steps, progress is negative if we haven't moved backward yet,
+        # but we return the magnitude (absolute value) so the goal comparison works.
+        return self.walk_carry + max(-current, 0.0)  # backward distance is negative odom
+
     def _fresh_topic_distance(self):
         if self.topic_distance is None or self.topic_distance_time is None:
             return None
@@ -419,7 +450,18 @@ class MissionNode(Node):
             self._publish_cmd(0.0, 0.0, 0.0)
             return
         if self.step_kind == 'walk':
-            self._publish_cmd(float(self.step.get('speed', 0.03)), 0.0, 0.0)
+            distance_goal = float(self.step.get('distance', 0.0))
+            if distance_goal > 0.0:
+                progress = self._walk_progress()
+                brake_dist = float(self.step.get('finish_brake_distance', 0.0))
+                if brake_dist > 0.0 and (distance_goal - progress) <= brake_dist:
+                    # proportional brake: speed goes from 1.0 to 0.0 over brake_dist metres
+                    brake_factor = (distance_goal - progress) / brake_dist
+                    self._publish_cmd(float(self.step.get('speed', 0.03)) * brake_factor, 0.0, 0.0)
+                else:
+                    self._publish_cmd(float(self.step.get('speed', 0.03)), 0.0, 0.0)
+            else:
+                self._publish_cmd(float(self.step.get('speed', 0.03)), 0.0, 0.0)
 
     def _publish_cmd(self, vx, vy, wz, stop=False):
         msg = Twist()

@@ -17,7 +17,7 @@ def generate_launch_description():
             output='screen',
             parameters=[{
                 'walk_package': LaunchConfiguration('walk_package'),
-                'yaml_file': 'config/walking.yaml'
+                'yaml_file': ['config/modes/', LaunchConfiguration('mode'), '/walking.yaml']
             }]
         ),
     ])

@@ -37,7 +37,7 @@ def test_mission_yaml_has_valid_steps():
         data = yaml.safe_load(f) or {}
     steps = data.get('mission', [])
     assert len(steps) >= 1, 'mission should contain at least one step'
-    allowed = {'init', 'walk', 'turn', 'stop'}
+    allowed = {'init', 'walk', 'turn', 'stop', 'walk_backward'}
     kinds = []
     for raw in steps:
         assert isinstance(raw, dict) and len(raw) == 1, 'each step must have exactly one action'

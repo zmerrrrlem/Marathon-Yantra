@@ -1,0 +1,8 @@
+# Fall detector configuration for sprint mode - slightly looser thresholds (lean is intentional)
+tilt_warn_deg: 35.0
+tilt_fall_deg: 50.0
+tilt_fallen_deg: 75.0
+gyro_fall_rads: 4.0
+confirm_time: 0.05
+recover_time: 2.0
+enabled: true

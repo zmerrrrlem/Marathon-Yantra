@@ -6,8 +6,8 @@ from launch.actions import RegisterEventHandler
 from launch.event_handlers import OnProcessStart
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch_ros.substitutions import FindPackageShare
-from launch.actions import GroupAction
+from launch.actions import LogInfo
+from launch_ros.actions import GroupAction
 from launch.conditions import IfCondition
 from launch_ros.actions import PushRosNamespace, Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -19,7 +19,14 @@ def generate_launch_description():
     robot_name = ""            # keep the variable for configure.py's regex, but run in global namespace
     walk_package = "quintic_walk"
 
-    # STM32 port and baudrate launch arguments
+    # Mode launch argument
+    mode_arg = DeclareLaunchArgument(
+        'mode', default_value='marathon',
+        choices=['sprint', 'marathon'],
+        description='Execution mode: sprint or marathon'
+    )
+    mode = LaunchConfiguration('mode')
+
     stm32_port_arg = DeclareLaunchArgument('stm32_port', default_value='/dev/stm32')
     stm32_baudrate_arg = DeclareLaunchArgument('stm32_baudrate', default_value='115200')
     use_heading_arg = DeclareLaunchArgument(
@@ -77,7 +84,8 @@ def generate_launch_description():
                 'launch',
                 'controller.launch.py'
             ])
-        )
+        ),
+        launch_arguments={'mode': mode, 'use_sim_time': 'false'}.items()
     )
     param_manager_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -132,6 +140,7 @@ def generate_launch_description():
         optional_actions.append(auxiliary_node)
 
     return LaunchDescription([
+        LogInfo(msg=['MODE: ', mode]),
         GroupAction([
             # PushRosNamespace(robot_name),   # removed: run in the global namespace
             stm32_port_arg,

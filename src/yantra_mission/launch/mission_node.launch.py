@@ -10,8 +10,9 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
+    mode = LaunchConfiguration('mode')
     default_mission = os.path.join(
-        get_package_share_directory('yantra_mission'), 'config', 'mission.yaml')
+        get_package_share_directory('yantra_mission'), 'config', 'modes', mode, 'mission.yaml')
 
     mission_file_arg = DeclareLaunchArgument(
         'mission_file', default_value=default_mission,
@@ -47,6 +48,7 @@ def generate_launch_description():
                 'use_heading': LaunchConfiguration('use_heading'),
                 'cmd_topic': LaunchConfiguration('cmd_topic'),
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
+                'mode': LaunchConfiguration('mode'),
             }],
         ),
     ])

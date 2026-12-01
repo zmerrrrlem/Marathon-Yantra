@@ -27,12 +27,9 @@ import launch_ros.descriptions
 def generate_launch_description():
 
     # Launch Arguments
+    mode = LaunchConfiguration('mode')
     quintic_walk_params = PathJoinSubstitution(
-        [
-            FindPackageShare('quintic_walk'),
-            'config',
-            'walking.yaml',
-        ]
+        [FindPackageShare('quintic_walk'), 'config', 'modes', mode, 'walking.yaml']
     )
     
     joint_state_broadcaster_spawner = Node(

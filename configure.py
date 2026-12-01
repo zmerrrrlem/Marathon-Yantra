@@ -97,6 +97,36 @@ def update_execute_motion_launch_file(robot_name):
     EXECUTE_MOTION_LAUNCH_FILE.write_text(content)
     print(f"Updated robot_name to {robot_name} in {EXECUTE_MOTION_LAUNCH_FILE}")
 
+
+def update_execute_motion_mode(mode):
+    if not EXECUTE_MOTION_LAUNCH_FILE.exists():
+        print(f"Execute motion launch file not found: {EXECUTE_MOTION_LAUNCH_FILE}")
+        return
+
+    content = EXECUTE_MOTION_LAUNCH_FILE.read_text()
+    # Replace mode argument default_value (Python style)
+    content, count = re.subn(
+        r"'(mode'\s*,\s*default_value=)['\"](marathon|sprint)['\"]",
+        rf'\1"{mode}"',
+        content
+    )
+    if count == 0:
+        # Try with single quotes
+        content, count = re.subn(
+            r"'(mode'\s*,\s*default_value=)['\"](marathon|sprint)['\"]",
+            rf'\1"{mode}"',
+            content
+        )
+    if count == 0:
+        # Try XML style
+        content, count = re.subn(
+            r'(<arg\s+name="mode"\s+value=")[^"]*"',
+            rf'\1{mode}"',
+            content
+        )
+    EXECUTE_MOTION_LAUNCH_FILE.write_text(content)
+    print(f"Updated mode to {mode} in {EXECUTE_MOTION_LAUNCH_FILE}")
+
 def update_walk_package(walk_package):
     if not GAZEBO_XACRO_FILE.exists():
         print(f"Gazebo xacro file not found: {GAZEBO_XACRO_FILE}")
@@ -136,6 +166,8 @@ def update_walk_package(walk_package):
 
 def main():
     parser = argparse.ArgumentParser(description="Update robot mode flags and simulation time.")
+    parser.add_argument('--mode', choices=['sprint', 'marathon'], default='marathon',
+                       help='Set the mode (sprint or marathon)')
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--real", "-r", action="store_const", const="true", default="false", help="Set real_mode")
     group.add_argument("--mock", "-m", action="store_const", const="true", default="false", help="Set mock_mode")
@@ -159,6 +191,7 @@ def main():
     update_movegroup_file(args.real, args.mock, args.sim, args.tuning, args.dxl_unavailable, args.imu_unavailable, args.dynamixel_port, args.dynamixel_baudrate, args.stm32_port, args.stm32_baudrate)
     update_CONTROLLER_FILE(args.sim, args.mock)
     update_execute_motion_launch_file(args.robot_name)
+    update_execute_motion_mode(args.mode)
     update_walk_package(args.walk_package)
 
 if __name__ == "__main__":

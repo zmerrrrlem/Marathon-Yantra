@@ -10,7 +10,8 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    default_config = os.path.join(get_package_share_directory('yantra_heading'), 'config', 'heading.yaml')
+    mode = LaunchConfiguration('mode')
+    default_config = os.path.join(get_package_share_directory('yantra_heading'), 'config', 'modes', mode + '.yaml')
     config = LaunchConfiguration('config')
     use_sim_time = LaunchConfiguration('use_sim_time')
 

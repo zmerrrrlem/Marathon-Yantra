@@ -1,0 +1,8 @@
+# Fall detector configuration for marathon mode - conservative thresholds
+tilt_warn_deg: 30.0
+tilt_fall_deg: 45.0
+tilt_fallen_deg: 70.0
+gyro_fall_rads: 4.0
+confirm_time: 0.05
+recover_time: 2.0
+enabled: true

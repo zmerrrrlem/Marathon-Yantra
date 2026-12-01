@@ -92,6 +92,12 @@ def generate_launch_description():
     robot_xacro_path = os.path.join(yantra_description, 'urdf', 'yantra_compose.urdf.xacro')
     robot_description = process_file(robot_xacro_path, mappings={'sim_mode': 'true'}).toxml()
 
+    # Mode configuration
+    mode = LaunchConfiguration('mode')
+    gazebo_walking_params = PathJoinSubstitution(
+        [FindPackageShare('quintic_walk'), 'config', 'gazebo_sim', 'modes', mode, 'walking.yaml']
+    )
+
     # ======================== GAZEBO SETUP ========================
     # Headless machines cannot start the Gazebo GUI; run the server only.
     display_available = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
@@ -136,9 +142,7 @@ def generate_launch_description():
         [FindPackageShare('quintic_walk'), 'config', 'gazebo_sim', 'controller.yaml']
     )
 
-    quintic_walk_params = PathJoinSubstitution(
-        [FindPackageShare('quintic_walk'), 'config', 'gazebo_sim', 'walking.yaml']
-    )
+    quintic_walk_params = gazebo_walking_params
 
     robot_state_publisher = Node(
         namespace=namespace,

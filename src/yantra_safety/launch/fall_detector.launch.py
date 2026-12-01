@@ -7,7 +7,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    # Launch arguments
+    mode = LaunchConfiguration('mode')
     imu_topic_arg = DeclareLaunchArgument(
         'imu_topic',
         default_value='/imu_sensor_broadcaster/imu',
@@ -61,6 +61,13 @@ def generate_launch_description():
         default_value='true',
         description='Use simulation (clock) time'
     )
+
+    # Mode-specific tilt warning defaults
+    # marathon: 30.0, sprint: 35.0
+    mode_default_tilt_warn = {
+        'marathon': '30.0',
+        'sprint': '35.0'
+    }
 
     return LaunchDescription([
         imu_topic_arg,

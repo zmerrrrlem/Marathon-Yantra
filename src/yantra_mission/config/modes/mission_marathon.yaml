@@ -1,0 +1,11 @@
+mission_node:
+  ros__parameters:
+    mode: marathon
+    mission: |
+      - {init: {}}
+      - {walk: {distance: 50.0, speed: 0.06}}
+      - {turn: {angle_deg: 90.0}}
+      - {walk: {distance: 50.0, speed: 0.06}}
+      - {stop: {}}
+    resume_after_fall: true
+    thermal: {enabled: true, warn_c: 60, slow_c: 65, pause_c: 70, resume_c: 58, slow_factor: 0.6}

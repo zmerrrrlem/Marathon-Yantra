@@ -93,6 +93,12 @@ class HeadingParams:
     gyro_filter_tau: float = 0.05
     rate_limit: float = 2.0            # rad/s^2, max change of the yaw correction
 
+    # Speed ramp parameters (m/s²) - per mode
+    ramp_accel_x: float = 0.04         # forward acceleration (sprint ~0.08, marathon ~0.03)
+    ramp_decel_x: float = 0.06         # forward deceleration (braking may be faster than accelerating)
+    ramp_accel_y: float = 0.03         # lateral acceleration
+    ramp_accel_yaw: float = 0.5        # yaw acceleration rad/s²
+
 
 class HeadingCore:
     """Heading/turn state machine. Feed it inputs, call update(now) at a fixed rate."""
@@ -123,6 +129,10 @@ class HeadingCore:
         self.error = 0.0
         # robot_state from /robot_state (0 CONTROLLABLE, 1 FALLING, 2 FALLEN, 3 GETTING_UP, ...)
         self.robot_state = None
+
+        # Speed ramp state
+        self.ramp = SpeedRamp(self.p.ramp_accel_x, self.p.ramp_decel_x,
+                              self.p.ramp_accel_y, self.p.ramp_accel_yaw)
 
     # ------------------------------------------------------------------ inputs
     def on_cmd(self, cmd, now):
@@ -238,6 +248,10 @@ class HeadingCore:
         dt = 0.0 if self.last_update is None else max(0.0, now - self.last_update)
         self.last_update = now
 
+        # Reset speed ramp when walking stops
+        if self.walk_status is not None and self.walk_status != WALK_STATE_WALKING:
+            self.ramp.reset()
+
         # Loop until the state machine reaches a terminal state
         while True:
             # Fall safety: abort any active turn if the robot is falling / getting up
@@ -258,6 +272,18 @@ class HeadingCore:
                         return Twist2D()
                     out = Twist2D(**vars(self.cmd_in))
                     out.yaw_rate = 0.0
+                    # Pass through stop command immediately, reset ramp tracking
+                    if abs(self.cmd_in.stop) > 0.0:
+                        self.ramp.current_x = out.x
+                        self.ramp.current_y = out.y
+                        self.ramp.current_yaw = out.yaw_rate
+                    else:
+                        target_x = self.cmd_in.x if self.cmd_in.x is not None else 0.0
+                        target_y = self.cmd_in.y if self.cmd_in.y is not None else 0.0
+                        target_yaw = self.cmd_in.yaw_rate if self.cmd_in.yaw_rate is not None else 0.0
+                        self.ramp.current_x = target_x
+                        self.ramp.current_y = target_y
+                        self.ramp.current_yaw = target_yaw
                     return out
 
             if self.cmd_in is None:
@@ -282,6 +308,17 @@ class HeadingCore:
                 corr = self._rate_limited(desired, dt)
                 out = Twist2D(**vars(self.cmd_in))
                 out.yaw_rate = self.cmd_in.yaw_rate + self.p.yaw_sign * corr
+                # Apply speed ramp to hold output
+                # out has: x=linear.x, y=linear.y, z=yaw_rate (angular.z), stop=angular.x
+                # Pass through stop command immediately, ramp linear.x, linear.y, angular.z
+                if abs(self.cmd_in.stop) > 0.0:
+                    # Stop command: pass through immediately, reset ramp tracking
+                    self.ramp.current_x = out.x
+                    self.ramp.current_y = out.y
+                    self.ramp.current_yaw = out.yaw_rate
+                else:
+                    self.ramp.current_x, self.ramp.current_y, self.ramp.current_yaw = \
+                        self.ramp.update(out.x, out.y, out.yaw_rate, dt, is_stop=(abs(self.cmd_in.stop) > 0.0))
                 return out
 
             if self.state != PASSTHROUGH:
@@ -292,6 +329,7 @@ class HeadingCore:
                 self.target = None
             self.correction = 0.0
             self.error = 0.0
+            # PASSTHROUGH: pass through immediately without ramping
             return Twist2D(**vars(self.cmd_in))
 
     def _update_turn(self, now, dt):
@@ -337,3 +375,53 @@ class HeadingCore:
             out.x = 0.0
             out.y = 0.0
         return out
+
+class SpeedRamp:
+    """Rate limiter for linear velocity (m/s). Handles accel/decel per mode."""
+
+    def __init__(self, accel_x, decel_x, accel_y=0.0, accel_yaw=0.0):
+        self.accel_x = accel_x          # m/s² forward accel
+        self.decel_x = decel_x          # m/s² forward decel
+        self.accel_y = accel_y          # m/s² lateral accel
+        self.accel_yaw = accel_yaw      # rad/s² yaw accel
+        self.current_x = 0.0            # current commanded linear.x (m/s)
+        self.current_y = 0.0            # current commanded linear.y (m/s)
+        self.current_yaw = 0.0          # current commanded angular.z (rad/s)
+
+    def reset(self):
+        """Reset the ramp state (call when walking stops)."""
+        self.current_x = 0.0
+        self.current_y = 0.0
+        self.current_yaw = 0.0
+
+    def update(self, target_x, target_y, target_yaw, dt, is_stop=False):
+        """Ramp toward target velocities. If is_stop and angular.z != 0, pass through immediately."""
+        if is_stop and target_yaw != 0.0:
+            # Pass through stop commands immediately; do not ramp
+            self.current_x = target_x
+            self.current_y = target_y
+            self.current_yaw = target_yaw
+            return self.current_x, self.current_y, self.current_yaw
+
+        # Ramp linear.x
+        if abs(target_x - self.current_x) > 0.0:
+            step = (self.accel_x if target_x > self.current_x else -self.decel_x) * dt
+            self.current_x += step
+            if abs(target_x - self.current_x) <= abs(step):
+                self.current_x = target_x
+
+        # Ramp linear.y
+        if abs(target_y - self.current_y) > 0.0:
+            step = self.accel_y * dt
+            self.current_y += step
+            if abs(target_y - self.current_y) <= abs(step):
+                self.current_y = target_y
+
+        # Ramp angular.z (yaw)
+        if abs(target_yaw - self.current_yaw) > 0.0:
+            step = self.accel_yaw * dt
+            self.current_yaw += step
+            if abs(target_yaw - self.current_yaw) <= abs(step):
+                self.current_yaw = target_yaw
+
+        return self.current_x, self.current_y, self.current_yaw

@@ -1,0 +1,11 @@
+mission_node:
+  ros__parameters:
+    mode: sprint
+    mission: |
+      - {init: {}}
+      - {walk: {distance: 3.0, speed: 0.15}}
+      - {walk_backward: {distance: 3.0, speed: 0.08}}   # only if the rules require a backward return
+      - {stop: {}}
+    resume_after_fall: false     # in sprint a fall usually ends the run; just stop safely
+    finish_brake_distance: 0.3   # start decelerating this far before the end
+    thermal: {enabled: false}
