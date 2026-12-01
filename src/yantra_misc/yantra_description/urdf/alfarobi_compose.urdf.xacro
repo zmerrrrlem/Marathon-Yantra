@@ -6,7 +6,15 @@
   <xacro:arg name="real_mode" default="false" />
   <xacro:arg name="sim_mode" default="false" />
   <xacro:arg name="mock_mode" default="true"/>
-  <xacro:arg name="initial_positions_file" default="offset.yaml" />
+  <xacro:arg name="tuning_mode" default="false" />
+  <xacro:arg name="dxl_unavailable" default="false" />
+  <xacro:arg name="imu_unavailable" default="false" />
+  <xacro:arg name="dynamixel_port" default="/dev/ttyUSB0" />
+  <xacro:arg name="dynamixel_baudrate" default="1000000" />
+  <xacro:arg name="stm32_port" default="/dev/ttyACM0" />
+  <xacro:arg name="stm32_baudrate" default="115200" />
+  <xacro:arg name="offset_file" default="offset.yaml" />
+  <xacro:arg name="initial_position_file" default="initial_position.yaml" />
 
   <xacro:include filename="$(find yantra_description)/urdf/alfarobi/alfarobi.visuals.xacro" />
   <xacro:include filename="$(find yantra_description)/urdf/alfarobi/alfarobi.inertia.xacro" />
@@ -65,7 +73,11 @@
   <xacro:alfarobi_head parent="body_link" />
 
   <xacro:yantra_ros2_control
-    name="alfarobi" prefix="$(arg prefix)" real_mode="$(arg real_mode)" sim_mode="$(arg sim_mode)" mock_mode="$(arg mock_mode)" initial_positions_file="$(arg initial_positions_file)"/>
+    name="alfarobi" prefix="$(arg prefix)" real_mode="$(arg real_mode)" sim_mode="$(arg sim_mode)" mock_mode="$(arg mock_mode)"
+    tuning_mode="$(arg tuning_mode)" dxl_unavailable="$(arg dxl_unavailable)" imu_unavailable="$(arg imu_unavailable)"
+    dynamixel_port="$(arg dynamixel_port)" dynamixel_baudrate="$(arg dynamixel_baudrate)"
+    stm32_port="$(arg stm32_port)" stm32_baudrate="$(arg stm32_baudrate)"
+    offset_file="$(arg offset_file)" initial_position_file="$(arg initial_position_file)"/>
 
   <xacro:if value="$(arg sim_mode)">
     <xacro:include filename="$(find yantra_description)/gazebo/alfarobi.gazebo.xacro" />
