@@ -11,6 +11,39 @@ from launch.conditions import IfCondition
 from ament_index_python.packages import get_package_share_directory
 from xacro import process_file
 
+def resolve_world(world):
+    """Map the `world` launch argument to (gz world arg, world name).
+
+    `empty` keeps Gazebo's built-in empty world. A bare name such as
+    `fira_sprint` loads yantra_description/worlds/<name>.sdf. A path to an
+    .sdf file is used as is. The world name inside our SDFs equals the stem.
+    """
+    if world in ('', 'empty', 'empty.sdf'):
+        return 'empty.sdf', 'empty'
+    if world.endswith('.sdf') and os.path.isfile(world):
+        return world, os.path.splitext(os.path.basename(world))[0]
+    path = os.path.join(get_package_share_directory('yantra_description'), 'worlds', world + '.sdf')
+    if not os.path.isfile(path):
+        raise RuntimeError(f"[yantra_gazebo] world '{world}' not found at {path}")
+    return path, world
+
+
+def launch_gazebo(context, *args, **kwargs):
+    """Start Gazebo with the selected world (server only on headless machines)."""
+    world_arg, _ = resolve_world(LaunchConfiguration('world').perform(context))
+    display_available = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    gz_args = f"-v 4 -r {world_arg}" if display_available else f"-v 4 -s -r {world_arg}"
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
+        ),
+        launch_arguments={
+            'gz_args': gz_args,
+            'on_exit_shutdown': 'true'
+        }.items()
+    )]
+
+
 def launch_gazebo_control_in_terminal(context, *args, **kwargs):
     """Launch gazebo.control.py in a new terminal, only when a display exists."""
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
@@ -22,8 +55,9 @@ def launch_gazebo_control_in_terminal(context, *args, **kwargs):
     control_script_path = os.path.join(
         get_package_share_directory('yantra_description'), 'launch', 'gazebo.control.py'
     )
+    _, world_name = resolve_world(LaunchConfiguration('world').perform(context))
     subprocess.Popen([
-        "gnome-terminal", "--", "python3", control_script_path
+        "gnome-terminal", "--", "python3", control_script_path, world_name
     ])
 
 def generate_launch_description():
@@ -34,6 +68,8 @@ def generate_launch_description():
     gazebo_resource_path = os.pathsep.join(filter(None, [
         os.path.dirname(yantra_description),
         os.path.join(yantra_description, 'urdf'),
+        # FIRA arena marker models (model://fira_marker_*, model://fira_apriltag_*)
+        os.path.join(yantra_description, 'worlds', 'models'),
         os.environ.get('GZ_SIM_RESOURCE_PATH', ''),
     ]))
 
@@ -99,18 +135,33 @@ def generate_launch_description():
     )
 
     # ======================== GAZEBO SETUP ========================
-    # Headless machines cannot start the Gazebo GUI; run the server only.
-    display_available = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-    gz_args = "-v 4 -r empty.sdf" if display_available else "-v 4 -s -r empty.sdf"
+    world_arg = DeclareLaunchArgument(
+        "world", default_value="empty",
+        description="empty | fira_sprint | fira_marathon | path/to/world.sdf"
+    )
+    gazebo_launch = OpaqueFunction(function=launch_gazebo)
 
-    gazebo_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
-        ),
-        launch_arguments={
-            'gz_args': gz_args,  # Verbose logging with empty world
-            'on_exit_shutdown': 'true'
-        }.items()
+    # Head camera -> ROS. Same topics as the real usb_cam (competition.launch.py),
+    # so vision nodes run unchanged in sim.
+    use_camera_bridge_arg = DeclareLaunchArgument(
+        "use_camera_bridge", default_value="true",
+        description='Bridge the Gazebo head camera to /camera/image_raw'
+    )
+    camera_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        name='camera_bridge',
+        arguments=[
+            '/gazebo/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image',
+            '/gazebo/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
+        ],
+        remappings=[
+            ('/gazebo/camera/image_raw', '/camera/image_raw'),
+            ('/gazebo/camera/camera_info', '/camera/camera_info'),
+        ],
+        parameters=[{'use_sim_time': True}],
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('use_camera_bridge')),
     )
 
     # ======================== TIME SYNCHRONIZATION ========================
@@ -247,11 +298,14 @@ def generate_launch_description():
         use_reset_service_arg,
         use_mission_arg,
         mission_file_arg,
+        world_arg,
+        use_camera_bridge_arg,
         *env_vars,
 
         # Core simulation
         gazebo_launch,
         clock_bridge,
+        camera_bridge,
 
         # Robot
         robot_state_publisher,

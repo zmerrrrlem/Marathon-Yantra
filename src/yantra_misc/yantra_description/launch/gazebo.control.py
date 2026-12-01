@@ -81,5 +81,8 @@ class GazeboTerminalController:
         stdscr.refresh()
 
 if __name__ == "__main__":
-    controller = GazeboTerminalController(model_name="yantra", world="empty")
+    import sys
+    # World name is passed by yantra_gazebo.launch.py (e.g. fira_sprint); default empty.
+    world = sys.argv[1] if len(sys.argv) > 1 else "empty"
+    controller = GazeboTerminalController(model_name="yantra", world=world)
     controller.run_ui()
