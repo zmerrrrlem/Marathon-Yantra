@@ -180,7 +180,16 @@ class MissionNode(Node):
         try:
             with open(path, 'r') as f:
                 data = yaml.safe_load(f) or {}
-            raw_steps = data.get('mission', [])
+            raw_steps = data.get('mission')
+            if raw_steps is None:
+                # Mode files wrap the mission in the node's ROS parameter block.
+                params = (data.get('mission_node') or {}).get('ros__parameters') or {}
+                raw_steps = params.get('mission', [])
+                if isinstance(raw_steps, str):
+                    raw_steps = yaml.safe_load(raw_steps) or []
+            if not isinstance(raw_steps, list):
+                self.get_logger().warn('mission file has no mission list: %s' % path)
+                raw_steps = []
             for raw in raw_steps:
                 if not isinstance(raw, dict) or len(raw) != 1:
                     self.get_logger().warn('skipping malformed mission step: %r' % (raw,))
@@ -275,7 +284,7 @@ class MissionNode(Node):
 
     # ------------------------------------------------------------- transitions
     def _pause(self):
-        if self.step_kind == 'walk' and self.step is not None:
+        if self.step_kind in ('walk', 'walk_backward') and self.step is not None:
             self.walk_carry = self._walk_progress()
         self.paused = True
         self.paused_at = self._now()
@@ -322,11 +331,11 @@ class MissionNode(Node):
         if kind == 'init':
             self._publish_robot_state(RobotControlState.WALKING_INIT)
 
-        elif kind == 'walk_backward':
+        elif kind in ('walk', 'walk_backward'):
+            # Anchor the distance baseline for every walk step. This also runs on
+            # resume, where walk_carry holds the progress made before the pause.
             self.step_odom_start = self.odom_distance
             self.step_topic_start = self._fresh_topic_distance()
-            # walk_backward is like walk but with negative speed; the step complete
-            # condition uses distance too, backward distance is positive magnitude
 
         elif kind == 'turn':
             if not self.use_heading:
@@ -375,15 +384,17 @@ class MissionNode(Node):
             if now - self.step_started >= self.init_time_s:
                 self._complete_step()
 
-        elif kind == 'walk_backward':
+        elif kind in ('walk', 'walk_backward'):
             distance_goal = float(self.step.get('distance', 0.0))
             if distance_goal <= 0.0:
                 self._complete_step()
                 return
-            progress = self._walk_progress_backward()
+            progress = self._walk_progress()
             if progress >= distance_goal:
                 self.get_logger().info(
-                    'walk backward step complete: %.2f m (goal %.2f m)' % (progress, distance_goal))
+                    '%s step complete: %.2f m (goal %.2f m)'
+                    % ('walk backward' if kind == 'walk_backward' else 'walk',
+                       progress, distance_goal))
                 self._complete_step()
 
         elif kind == 'turn':
@@ -419,22 +430,8 @@ class MissionNode(Node):
         return self.walk_carry + max(current, 0.0)
 
     def _walk_progress_backward(self):
-        """Distance progress for a walk_backward step.
-
-        Uses the same sources as _walk_progress but measures backward distance.
-        The distance goal is a positive magnitude; progress is how far backward
-        we have gone from the start position.
-        """
-        fresh = self._fresh_topic_distance()
-        if fresh is not None:
-            if self.step_topic_start is None:
-                self.step_topic_start = fresh
-            current = fresh - self.step_topic_start
-        else:
-            current = self.odom_distance - self.step_odom_start
-        # For backward steps, progress is negative if we haven't moved backward yet,
-        # but we return the magnitude (absolute value) so the goal comparison works.
-        return self.walk_carry + max(-current, 0.0)  # backward distance is negative odom
+        """Backward walks progress by distance magnitude, same as forward walks."""
+        return self._walk_progress()
 
     def _fresh_topic_distance(self):
         if self.topic_distance is None or self.topic_distance_time is None:
@@ -449,19 +446,18 @@ class MissionNode(Node):
         if self.paused:
             self._publish_cmd(0.0, 0.0, 0.0)
             return
-        if self.step_kind == 'walk':
+        if self.step_kind in ('walk', 'walk_backward'):
+            direction = -1.0 if self.step_kind == 'walk_backward' else 1.0
+            speed = float(self.step.get('speed', 0.03))
             distance_goal = float(self.step.get('distance', 0.0))
             if distance_goal > 0.0:
                 progress = self._walk_progress()
                 brake_dist = float(self.step.get('finish_brake_distance', 0.0))
                 if brake_dist > 0.0 and (distance_goal - progress) <= brake_dist:
                     # proportional brake: speed goes from 1.0 to 0.0 over brake_dist metres
-                    brake_factor = (distance_goal - progress) / brake_dist
-                    self._publish_cmd(float(self.step.get('speed', 0.03)) * brake_factor, 0.0, 0.0)
-                else:
-                    self._publish_cmd(float(self.step.get('speed', 0.03)), 0.0, 0.0)
-            else:
-                self._publish_cmd(float(self.step.get('speed', 0.03)), 0.0, 0.0)
+                    brake_factor = max(0.0, min(1.0, (distance_goal - progress) / brake_dist))
+                    speed *= brake_factor
+            self._publish_cmd(direction * speed, 0.0, 0.0)
 
     def _publish_cmd(self, vx, vy, wz, stop=False):
         msg = Twist()
