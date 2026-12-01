@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from yantra_heading.core import (  # noqa: E402
     ABORTED, DONE, HOLD, PASSTHROUGH, SETTLING, TURNING,
-    HeadingCore, HeadingParams, Twist2D, wrap_angle,
+    HeadingCore, HeadingParams, SpeedRamp, Twist2D, wrap_angle,
 )
 
 RATE = 50.0
@@ -206,3 +206,41 @@ def test_yaw_filter_is_wrap_safe():
     for i in range(1, 20):
         core.on_imu(math.radians(-179), 0.0, i * DT)
     assert abs(abs(core.yaw) - math.pi) < math.radians(2.0)
+
+
+def test_speed_ramp_handles_negative_targets():
+    ramp = SpeedRamp(accel_x=0.04, decel_x=0.06, accel_y=0.03, accel_yaw=0.5)
+
+    for _ in range(100):
+        _, y, z = ramp.update(0.0, -0.1, -0.1, 0.05)
+    assert abs(y - (-0.1)) < 1e-9
+    assert abs(z - (-0.1)) < 1e-9
+
+    for _ in range(200):
+        _, y, z = ramp.update(0.0, 0.1, 0.1, 0.05)
+    assert abs(y - 0.1) < 1e-9
+    assert abs(z - 0.1) < 1e-9
+
+
+def test_hold_command_uses_ramp_output():
+    core = HeadingCore()
+    sim = SimWalker(drift=0.05)
+    t = run(core, sim, 5.0, operator=Twist2D(x=0.1))
+    assert core.state == HOLD
+
+    # Force a known ramp lag, then verify the published command is the ramped value.
+    core.ramp.current_x = 0.0
+    core.ramp.current_y = 0.0
+    core.ramp.current_yaw = 0.0
+    t += DT
+    rate = sim.step(t)
+    core.on_imu(sim.yaw, rate, t)
+    core.on_walk_status(sim.status, t)
+
+    out = core.update(t)
+
+    assert out is not None
+    assert out.x == core.ramp.current_x
+    assert out.y == core.ramp.current_y
+    assert out.yaw_rate == core.ramp.current_yaw
+    assert 0.0 < out.x < 0.1
