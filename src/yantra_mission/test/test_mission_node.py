@@ -14,7 +14,7 @@ import yaml
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from yantra_mission.mission_node import (  # noqa: E402
-    ANCHOR_M, HEADING_ABORTED, HEADING_DONE, MissionNode,
+    ANCHOR_M, HEADING_ABORTED, HEADING_DONE, MISSION_RUNNING, MissionNode,
 )
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
@@ -116,3 +116,104 @@ def test_mission_node_constructs_without_crash():
     assert hasattr(node, 'mission_state')
     assert node.mission_state == 0  # MISSION_IDLE
     node.destroy_node()
+
+
+class _Log:
+    def warn(self, *args):
+        pass
+
+    def error(self, *args):
+        pass
+
+    def info(self, *args):
+        pass
+
+
+def _bare_walk_node(kind='walk', step=None):
+    node = MissionNode.__new__(MissionNode)
+    node.odom_distance = 0.0
+    node.topic_distance = None
+    node.topic_distance_time = None
+    node.walk_carry = 0.0
+    node.step_odom_start = 0.0
+    node.step_topic_start = None
+    node.step_kind = kind
+    node.step = step if step is not None else {'distance': 50.0, 'speed': 0.06}
+    node.mission_state = MISSION_RUNNING
+    node.paused = False
+    node.step_started = 0.0
+    node._last_state_publish = 1e18
+    node._now = lambda: 100.0
+    node.get_logger = lambda: _Log()
+    node._publish_step_name = lambda: None
+    node._publish_state = lambda: None
+    node._publish_turn = lambda angle: None
+    node._abort_mission = lambda reason: None
+    return node
+
+
+def test_walk_step_completes_in_tick():
+    node = _bare_walk_node()
+    node.step = {'distance': 5.0, 'speed': 0.06}
+    node.step_odom_start = 0.0
+    node.odom_distance = 5.1
+    completed = []
+    node._complete_step = lambda: completed.append(True)
+
+    node._tick()
+
+    assert completed == [True]
+
+
+def test_second_walk_step_reanchors_distance():
+    node = _bare_walk_node()
+    node.step = {'distance': 5.0, 'speed': 0.06}
+    node._enter_step()
+    node.odom_distance = 5.0
+    assert node._walk_progress() == 5.0
+
+    # What _advance_step does between steps.
+    node.walk_carry = 0.0
+    node._enter_step()
+
+    assert node.step_odom_start == 5.0
+    assert node._walk_progress() == 0.0
+
+
+def test_resume_keeps_progress_without_double_counting():
+    node = _bare_walk_node()
+    node.step = {'distance': 50.0, 'speed': 0.06}
+    node.step_odom_start = 0.0
+    node.odom_distance = 10.0
+    node.walk_carry = node._walk_progress()  # _pause() stores this
+    node._enter_step()                       # _restart_current_step()
+
+    assert node.step_odom_start == 10.0
+    node.odom_distance = 12.0
+    assert node._walk_progress() == 12.0
+
+
+def test_walk_backward_progress_and_negative_command():
+    node = _bare_walk_node('walk_backward', {'distance': 3.0, 'speed': 0.08})
+    node.step_odom_start = 0.0
+    node.odom_distance = 1.5
+    assert node._walk_progress_backward() == 1.5
+
+    published = []
+    node._publish_cmd = lambda vx, vy, wz, stop=False: published.append(
+        (vx, vy, wz, stop))
+    node._cmd_timer()
+
+    assert published == [(-0.08, 0.0, 0.0, False)]
+
+
+def test_walk_backward_completes_in_tick():
+    node = _bare_walk_node('walk_backward', {'distance': 3.0, 'speed': 0.08})
+    node.step_odom_start = 0.0
+    node.odom_distance = 3.0
+    completed = []
+    node._complete_step = lambda: completed.append(True)
+
+    node._tick()
+
+    assert completed == [True]
