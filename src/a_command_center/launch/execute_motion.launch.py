@@ -16,7 +16,7 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
 
-    robot_name = ""            # keep the variable for configure.py's regex, but run in global namespace
+    robot_name = ""            # noqa: F841  keep for configure.py's regex; run in global namespace
     walk_package = "quintic_walk"
 
     # Mode launch argument
@@ -101,7 +101,7 @@ def generate_launch_description():
         }.items()
     ) 
 
-    head_controller_launch = IncludeLaunchDescription(
+    head_controller_launch = IncludeLaunchDescription(  # noqa: F841  optional, disabled below
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([
                 FindPackageShare('head_controller'),
