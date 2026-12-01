@@ -317,8 +317,9 @@ class HeadingCore:
                     self.ramp.current_y = out.y
                     self.ramp.current_yaw = out.yaw_rate
                 else:
-                    self.ramp.current_x, self.ramp.current_y, self.ramp.current_yaw = \
-                        self.ramp.update(out.x, out.y, out.yaw_rate, dt, is_stop=(abs(self.cmd_in.stop) > 0.0))
+                    out.x, out.y, out.yaw_rate = self.ramp.update(
+                        out.x, out.y, out.yaw_rate, dt,
+                        is_stop=(abs(self.cmd_in.stop) > 0.0))
                 return out
 
             if self.state != PASSTHROUGH:
@@ -410,18 +411,22 @@ class SpeedRamp:
             if abs(target_x - self.current_x) <= abs(step):
                 self.current_x = target_x
 
-        # Ramp linear.y
-        if abs(target_y - self.current_y) > 0.0:
-            step = self.accel_y * dt
-            self.current_y += step
-            if abs(target_y - self.current_y) <= abs(step):
+        # Ramp linear.y toward the target in either direction
+        delta_y = target_y - self.current_y
+        if delta_y != 0.0:
+            step = math.copysign(self.accel_y * dt, delta_y)
+            if abs(delta_y) <= abs(step):
                 self.current_y = target_y
+            else:
+                self.current_y += step
 
-        # Ramp angular.z (yaw)
-        if abs(target_yaw - self.current_yaw) > 0.0:
-            step = self.accel_yaw * dt
-            self.current_yaw += step
-            if abs(target_yaw - self.current_yaw) <= abs(step):
+        # Ramp angular.z (yaw) toward the target in either direction
+        delta_yaw = target_yaw - self.current_yaw
+        if delta_yaw != 0.0:
+            step = math.copysign(self.accel_yaw * dt, delta_yaw)
+            if abs(delta_yaw) <= abs(step):
                 self.current_yaw = target_yaw
+            else:
+                self.current_yaw += step
 
         return self.current_x, self.current_y, self.current_yaw
