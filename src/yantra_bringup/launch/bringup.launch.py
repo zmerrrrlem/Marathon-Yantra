@@ -76,10 +76,18 @@ def generate_launch_description():
         description='Launch the mission sequencer (does not auto-start)'
     )
 
+    mode = LaunchConfiguration('mode')
+    mode_arg = DeclareLaunchArgument(
+        'mode', default_value='marathon',
+        choices=['sprint', 'marathon'],
+        description='Walking/mission mode: sprint or marathon'
+    )
     mission_file_arg = DeclareLaunchArgument(
         'mission_file',
-        default_value=os.path.join(
-            get_package_share_directory('yantra_mission'), 'config', 'mission.yaml'),
+        default_value=PathJoinSubstitution([
+            FindPackageShare('yantra_mission'), 'config', 'modes',
+            ['mission_', mode, '.yaml'],
+        ]),
         description='Mission YAML used when use_mission:=true'
     )
 
@@ -98,6 +106,7 @@ def generate_launch_description():
         launch_arguments={
             'config': os.path.join(get_package_share_directory('yantra_heading'), 'config', 'heading.yaml'),
             'use_sim_time': LaunchConfiguration('use_sim_time'),
+            'mode': LaunchConfiguration('mode'),
         }.items(),
         condition=IfCondition(LaunchConfiguration('use_heading')),
     )
@@ -109,6 +118,7 @@ def generate_launch_description():
         ),
         launch_arguments={
             'use_sim_time': LaunchConfiguration('use_sim_time'),
+            'mode': LaunchConfiguration('mode'),
         }.items(),
         condition=IfCondition(LaunchConfiguration('use_safety')),
     )
@@ -153,6 +163,7 @@ def generate_launch_description():
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'use_heading': LaunchConfiguration('use_heading'),
             'mission_file': LaunchConfiguration('mission_file'),
+            'mode': LaunchConfiguration('mode'),
         }.items(),
         condition=IfCondition(LaunchConfiguration('use_mission')),
     )
@@ -185,6 +196,7 @@ def generate_launch_description():
         use_safety_arg,
         use_reset_service_arg,
         use_mission_arg,
+        mode_arg,
         mission_file_arg,
         use_sim_time_arg,
         control_node,
