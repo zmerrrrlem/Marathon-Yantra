@@ -28,6 +28,11 @@ def generate_launch_description():
 
     # Launch Arguments
     mode = LaunchConfiguration('mode')
+    mode_arg = DeclareLaunchArgument(
+        'mode', default_value='marathon',
+        choices=['sprint', 'marathon'],
+        description='Walking mode: sprint or marathon'
+    )
     quintic_walk_params = PathJoinSubstitution(
         [FindPackageShare('quintic_walk'), 'config', 'modes', mode, 'walking.yaml']
     )
@@ -50,6 +55,7 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        mode_arg,
         joint_state_broadcaster_spawner,
         quintic_walk_spawner,
         imu_sensor_broadcaster_spawner
