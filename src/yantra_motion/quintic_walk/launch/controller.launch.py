@@ -15,6 +15,7 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.actions import RegisterEventHandler
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
@@ -32,6 +33,15 @@ def generate_launch_description():
         'mode', default_value='marathon',
         choices=['sprint', 'marathon'],
         description='Walking mode: sprint or marathon'
+    )
+    # On the real robot there is no imu_sensor ros2_control interface (the
+    # Microcontroller block in yantra.ros2_control.xacro is disabled).
+    # microcontroller_hardware_node publishes /imu_sensor_broadcaster/imu instead,
+    # so spawning the broadcaster only produces a failed-activation error.
+    use_imu_broadcaster_arg = DeclareLaunchArgument(
+        'use_imu_broadcaster', default_value='false',
+        description='Spawn imu_sensor_broadcaster (enable only when an imu_sensor '
+                    'hardware interface exists)'
     )
     quintic_walk_params = PathJoinSubstitution(
         [FindPackageShare('quintic_walk'), 'config', 'modes', mode, 'walking.yaml']
@@ -52,10 +62,12 @@ def generate_launch_description():
         package="controller_manager",
         executable="spawner",
         arguments=["imu_sensor_broadcaster"],
+        condition=IfCondition(LaunchConfiguration('use_imu_broadcaster')),
     )
 
     return LaunchDescription([
         mode_arg,
+        use_imu_broadcaster_arg,
         joint_state_broadcaster_spawner,
         quintic_walk_spawner,
         imu_sensor_broadcaster_spawner

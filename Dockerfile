@@ -7,7 +7,7 @@ FROM ros:jazzy-ros-base
 
 RUN apt-get update \
   && apt-get upgrade -y \
-  && apt-get install -y locales software-properties-common curl wget nano vim \
+  && apt-get install -y locales software-properties-common curl wget nano vim git build-essential cmake \
   && locale-gen en_US en_US.UTF-8 \
   && update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8 \
   && export LANG=en_US.UTF-8 \
@@ -43,7 +43,9 @@ RUN apt-get update && \
 # Use the fork of Dynamixel SDK to fix compilation error on linux_sbc of the original repository
 RUN cd /opt && git clone https://github.com/ROBOTIS-GIT/DynamixelSDK
 RUN cd /opt/DynamixelSDK/c++/build/linux_sbc \
-  && make && sudo make install
+  && make && make install
+# Python bindings for dxl_check.py (the apt package is removed below).
+RUN cd /opt/DynamixelSDK/python && python3 -m pip install --break-system-packages .
 
 # ==== Setup OpenCV ====
 RUN apt-get update && \
@@ -65,6 +67,7 @@ RUN apt-get update && apt-get install -y \
     libswscale-dev \
     python3-dev \
     python3-numpy \
+    libboost-python-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Download OpenCV and opencv_contrib
@@ -146,8 +149,22 @@ RUN deluser --remove-home ubuntu || true
 ARG USERNAME=altair01
 ARG USER_UID=1000
 ARG USER_GID=$USER_UID
-RUN groupadd --gid $USER_GID $USERNAME \
-  && useradd -s /bin/bash --uid $USER_UID --gid $USER_GID -m $USERNAME
+# ros:jazzy-ros-base already ships an "ubuntu" user/group with UID/GID 1000,
+# so a plain `groupadd --gid 1000` fails with exit code 4. Reuse/rename the
+# existing IDs instead of assuming they are free.
+RUN set -eux; \
+    if ! getent group "$USER_GID" >/dev/null; then \
+      groupadd --gid "$USER_GID" "$USERNAME"; \
+    else \
+      g="$(getent group "$USER_GID" | cut -d: -f1)"; \
+      [ "$g" = "$USERNAME" ] || groupmod -n "$USERNAME" "$g"; \
+    fi; \
+    if ! getent passwd "$USER_UID" >/dev/null; then \
+      useradd -s /bin/bash --uid "$USER_UID" --gid "$USER_GID" -m "$USERNAME"; \
+    else \
+      u="$(getent passwd "$USER_UID" | cut -d: -f1)"; \
+      [ "$u" = "$USERNAME" ] || usermod -l "$USERNAME" -d "/home/$USERNAME" -m "$u"; \
+    fi
 
 # ==== Setup sudo ====
 RUN apt-get update \

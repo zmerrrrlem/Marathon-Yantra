@@ -25,8 +25,11 @@ git clone git@github.com:Yantravira/altair_ws_fix.git
 Then pull the submodules with:
 
 ```bash
-git submodule update --init --recursive --remote
+git submodule update --init --recursive
 ```
+
+(`dynamixel_msgs` is the only submodule still in the index; avoid `--remote`
+so it stays on the pinned commit.)
 
 ### Pulling Commits from the Repository
 
@@ -83,7 +86,7 @@ The `--rebase` flag avoids creating merge commits, which result in non-linear hi
 6. Build the project (only some packages, as the rest are still in development):
 
     ```bash
-    colcon build --packages-select dynamixel_sdk dynamixel_workbench_toolbox dynamixel_msgs yantra_description yantra_moveit_config biped_interfaces yantra_msgs ros2_python_extension dynamixel_hardware bio_ik rot_conv quintic_splines param_manager offset_editor microcontroller_hardware command_center head_controller quintic_walk --executor sequential
+    colcon build --packages-select dynamixel_msgs yantra_description yantra_moveit_config biped_interfaces yantra_msgs ros2_python_extension dynamixel_hardware bio_ik rot_conv quintic_splines param_manager offset_editor microcontroller_hardware_node command_center head_controller quintic_walk --executor sequential
     ```
 
 7. Ready to walk!
@@ -98,25 +101,46 @@ The `--rebase` flag avoids creating merge commits, which result in non-linear hi
 
 ### Installation on Raspberry Pi 5 with Docker
 
-1. Build the image (this will take some time):
+For the real robot / walking test, use the lean Pi image (`Dockerfile.pi`), which
+skips the OpenCV and Hailo layers that are only needed for vision:
+
+1. Run the host preflight once (udev rules, devices, Docker):
 
     ```bash
-    docker build -t altair_ws .
+    ./scripts/pi_preflight.sh
     ```
 
-2. Run the compose:
+2. Build and start the headless Pi stack:
 
     ```bash
-    docker compose up -d
+    docker compose -f compose.pi.yaml up -d --build
     ```
+
+    (For vision, use the full `Dockerfile` instead: `docker build -t altair_ws .`
+    and `docker compose up -d`.)
 
 3. Interact with the Docker container:
 
     ```bash
-    docker exec -it altair_ws /bin/bash
+    docker exec -it altair_ws bash
     ```
 
-4. Build the project as described in the previous method.
+4. Install the remaining ROS dependencies and build the workspace:
+
+    ```bash
+    cd /home/altair01/altair_ws
+    source /opt/ros/jazzy/setup.bash
+    ./scripts/install_deps.sh
+    colcon build --symlink-install --executor sequential --parallel-workers 2 \
+      --packages-select \
+      dynamixel_msgs dynamixel_hardware \
+      microcontroller_hardware_node yantra_description yantra_moveit_config \
+      biped_interfaces yantra_msgs ros2_python_extension bio_ik rot_conv \
+      quintic_splines param_manager command_center head_controller quintic_walk \
+      yantra_heading yantra_safety yantra_odometry_fuser yantra_mission \
+      yantra_control yantra_bringup yantra_teleop yantra_data offset_editor
+    source install/setup.bash
+    ```
 
 ## Usage
 

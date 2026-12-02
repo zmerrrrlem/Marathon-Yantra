@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import os
 import re
 from pathlib import Path
 
@@ -165,6 +166,9 @@ def update_walk_package(walk_package):
 
 
 def main():
+    if os.geteuid() == 0:
+        print("WARNING: configure.py is running as root. It edits files under src/, "
+              "which will leave them root-owned. Prefer running it as your normal user.")
     parser = argparse.ArgumentParser(description="Update robot mode flags and simulation time.")
     parser.add_argument('--mode', choices=['sprint', 'marathon'], default='marathon',
                        help='Set the mode (sprint or marathon)')

@@ -1,0 +1,14 @@
+# The Dockerfiles only COPY the two udev rule files; the workspace itself is
+# bind-mounted at runtime (see compose.yaml / compose.pi.yaml). Keeping these
+# out of the build context makes `docker build` fast on the Pi.
+.git
+.gitmodules
+build
+install
+log
+AI
+**/__pycache__
+*.pyc
+*.bag
+*.db3
+*.mcap

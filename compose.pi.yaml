@@ -1,0 +1,35 @@
+# Headless Raspberry Pi 5 deployment for the real-robot walking test.
+#
+#   docker compose -f compose.pi.yaml up -d --build
+#   docker exec -it altair_ws bash
+#
+# Differences from compose.yaml:
+#   - builds the lean Dockerfile.pi (no OpenCV / Hailo / camera layers)
+#   - no X11 / .Xauthority mounts (the Pi is headless)
+#   - persists build/install/log on the host
+services:
+  altair_ws:
+    image: altair_ws:pi
+    container_name: altair_ws
+    build:
+      context: .
+      dockerfile: Dockerfile.pi
+    volumes:
+      - ./src:/home/altair01/altair_ws/src
+      - ./configure.py:/home/altair01/altair_ws/configure.py
+      - ./dxl_check.py:/home/altair01/altair_ws/dxl_check.py
+      - ./scripts:/home/altair01/altair_ws/scripts
+      - ./build:/home/altair01/altair_ws/build
+      - ./install:/home/altair01/altair_ws/install
+      - ./log:/home/altair01/altair_ws/log
+    privileged: true
+    ipc: host
+    network_mode: host
+    cap_add:
+      - SYS_NICE
+    ulimits:
+      rtprio: 99
+      memlock: -1
+    environment:
+      - ROS_DOMAIN_ID=96
+    tty: true
