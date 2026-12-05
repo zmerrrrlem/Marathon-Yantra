@@ -212,7 +212,7 @@ namespace quintic_walk {
     // we have to set some good initial position in the goal state, since we are using a gradient
     // based method. Otherwise, the first step will be not correct
     std::vector<std::string> names_vec = { "l_hip_pitch", "l_knee", "l_ank_pitch", "r_hip_pitch", "r_knee", "r_ank_pitch" };
-    std::vector<double> pos_vec = { 0.7, 1.0, -0.4, -0.7, -1.0, 0.4 };
+    std::vector<double> pos_vec = { -0.6, 1.1, 0.5, 0.6, -1.1, -0.5 };
     for (size_t i = 0; i < names_vec.size(); i++) {
       if (!goal_state_->getRobotModel()->hasJointModel(names_vec[i])) {
         RCLCPP_WARN(node_->get_logger(), "IK reset: joint '%s' not in robot model, skipped", names_vec[i].c_str());

@@ -220,9 +220,10 @@ namespace quintic_walk
 
     bool init_position_;
 
-    // motor step counter used for smooth movement, max unsigned 8 bit = 256
-    uint8_t mot_cont_;
-    double goal_pos_temp_[12] = {0};
+    int init_step_ = 0;
+    int init_total_steps_ = 300;
+    std::vector<double> init_start_pos_;
+    std::vector<double> init_target_pos_;
 
     uint8_t joint_size_;
     std::vector<std::string> joint_names_;

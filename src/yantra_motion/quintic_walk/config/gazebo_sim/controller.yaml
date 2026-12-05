@@ -1,6 +1,6 @@
 controller_manager:
   ros__parameters:
-    update_rate: 75  # Hz
+    update_rate: 200  # Hz
     # namespace: altair01
     use_sim_time: true
 

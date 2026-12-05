@@ -247,9 +247,24 @@ class HeadingCore:
         """Advance the state machine. Returns the Twist2D to send, or None to send nothing."""
         dt = 0.0 if self.last_update is None else max(0.0, now - self.last_update)
         self.last_update = now
+        self.ramp.accel_x = self.p.ramp_accel_x
+        self.ramp.decel_x = self.p.ramp_decel_x
+        self.ramp.accel_y = self.p.ramp_accel_y
+        self.ramp.accel_yaw = self.p.ramp_accel_yaw
 
-        # Reset speed ramp when walking stops
-        if self.walk_status is not None and self.walk_status != WALK_STATE_WALKING:
+        # Reset speed ramp only when stopped/paused/fallen (never during START_MOVEMENT / START_STEP)
+        zero_cmd = (
+            self.cmd_in is None
+            or abs(self.cmd_in.stop) > 0.0
+            or (
+                abs(self.cmd_in.x) < 1e-3
+                and abs(self.cmd_in.y) < 1e-3
+                and abs(self.cmd_in.yaw_rate) < 1e-3
+            )
+        )
+        if self.robot_state in (1, 2, 3) or self.walk_status == 0 or (
+            self.walk_status in (1, 2) and zero_cmd
+        ):
             self.ramp.reset()
 
         # Loop until the state machine reaches a terminal state
@@ -272,18 +287,14 @@ class HeadingCore:
                         return Twist2D()
                     out = Twist2D(**vars(self.cmd_in))
                     out.yaw_rate = 0.0
-                    # Pass through stop command immediately, reset ramp tracking
                     if abs(self.cmd_in.stop) > 0.0:
                         self.ramp.current_x = out.x
                         self.ramp.current_y = out.y
                         self.ramp.current_yaw = out.yaw_rate
                     else:
-                        target_x = self.cmd_in.x if self.cmd_in.x is not None else 0.0
-                        target_y = self.cmd_in.y if self.cmd_in.y is not None else 0.0
-                        target_yaw = self.cmd_in.yaw_rate if self.cmd_in.yaw_rate is not None else 0.0
-                        self.ramp.current_x = target_x
-                        self.ramp.current_y = target_y
-                        self.ramp.current_yaw = target_yaw
+                        out.x, out.y, _ = self.ramp.update(
+                            out.x, out.y, self.ramp.current_yaw, dt, is_stop=False)
+                        self.ramp.current_yaw = 0.0
                     return out
 
             if self.cmd_in is None:
@@ -309,17 +320,13 @@ class HeadingCore:
                 out = Twist2D(**vars(self.cmd_in))
                 out.yaw_rate = self.cmd_in.yaw_rate + self.p.yaw_sign * corr
                 # Apply speed ramp to hold output
-                # out has: x=linear.x, y=linear.y, z=yaw_rate (angular.z), stop=angular.x
-                # Pass through stop command immediately, ramp linear.x, linear.y, angular.z
                 if abs(self.cmd_in.stop) > 0.0:
-                    # Stop command: pass through immediately, reset ramp tracking
                     self.ramp.current_x = out.x
                     self.ramp.current_y = out.y
                     self.ramp.current_yaw = out.yaw_rate
                 else:
                     out.x, out.y, out.yaw_rate = self.ramp.update(
-                        out.x, out.y, out.yaw_rate, dt,
-                        is_stop=(abs(self.cmd_in.stop) > 0.0))
+                        out.x, out.y, out.yaw_rate, dt, is_stop=False)
                 return out
 
             if self.state != PASSTHROUGH:
@@ -330,8 +337,16 @@ class HeadingCore:
                 self.target = None
             self.correction = 0.0
             self.error = 0.0
-            # PASSTHROUGH: pass through immediately without ramping
-            return Twist2D(**vars(self.cmd_in))
+            out = Twist2D(**vars(self.cmd_in))
+            if abs(self.cmd_in.stop) > 0.0:
+                self.ramp.current_x = out.x
+                self.ramp.current_y = out.y
+                self.ramp.current_yaw = out.yaw_rate
+            else:
+                out.x, out.y, _ = self.ramp.update(
+                    out.x, out.y, out.yaw_rate, dt, is_stop=False)
+                self.ramp.current_yaw = out.yaw_rate
+            return out
 
     def _update_turn(self, now, dt):
         elapsed = now - self.turn_start
@@ -404,12 +419,20 @@ class SpeedRamp:
             self.current_yaw = target_yaw
             return self.current_x, self.current_y, self.current_yaw
 
-        # Ramp linear.x
-        if abs(target_x - self.current_x) > 0.0:
-            step = (self.accel_x if target_x > self.current_x else -self.decel_x) * dt
-            self.current_x += step
-            if abs(target_x - self.current_x) <= abs(step):
+        # Ramp linear.x (overshoot-safe and deadlock-free at startup)
+        delta_x = target_x - self.current_x
+        if delta_x != 0.0:
+            # Accelerating in magnitude uses accel_x; slowing down or reversing uses decel_x
+            same_dir_accel = (target_x * self.current_x >= 0.0) and (abs(target_x) > abs(self.current_x))
+            rate = self.accel_x if same_dir_accel else self.decel_x
+            step = math.copysign(rate * dt, delta_x)
+            # Prevent IDLE startup deadlock where quintic_walk treats |x| < 1e-3 as zero twist
+            if self.current_x == 0.0 and abs(target_x) >= 1e-3 and abs(step) < 0.002:
+                step = math.copysign(min(abs(target_x), 0.005), target_x)
+            if abs(delta_x) <= abs(step):
                 self.current_x = target_x
+            else:
+                self.current_x += step
 
         # Ramp linear.y toward the target in either direction
         delta_y = target_y - self.current_y

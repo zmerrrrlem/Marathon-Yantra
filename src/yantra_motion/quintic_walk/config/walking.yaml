@@ -1,32 +1,32 @@
 /**/quintic_walk:
   ros__parameters:
     engine:
-      double_support_ratio: 0.07
+      double_support_ratio: 0.18
       first_step_swing_factor: 0.3
       first_step_trunk_phase: -0.5
       foot_apex_phase: 0.5
       foot_apex_pitch: 0.0
-      foot_distance: 0.16
+      foot_distance: 0.12
       foot_overshoot_phase: 1.0
       foot_overshoot_ratio: 0.0
       foot_put_down_phase: 1.0
       foot_put_down_z_offset: 0.0
-      foot_rise: 0.02
+      foot_rise: 0.028
       foot_z_pause: 0.0
-      freq: 1.4
+      freq: 1.3
       kick_length: 0.12
       kick_phase: 0.28
       kick_put_down_phase: 0.8
       kick_rise_factor: 1.5
       kick_vel: 0.2
-      trunk_height: 0.245
+      trunk_height: 0.235
       trunk_pause: 0.0
       trunk_phase: -0.1
-      trunk_pitch: 0.1
-      trunk_pitch_p_coef_forward: 0.2
+      trunk_pitch: 0.05
+      trunk_pitch_p_coef_forward: 0.08
       trunk_pitch_p_coef_turn: 0.0
-      trunk_swing: 0.1
-      trunk_x_offset: 0.02
+      trunk_swing: 0.30
+      trunk_x_offset: 0.020
       trunk_x_offset_p_coef_forward: 0.0
       trunk_x_offset_p_coef_turn: 0.0
       trunk_y_offset: 0.0
@@ -38,16 +38,17 @@
       # quintic_walk owns odom -> base_link in this stack; the EKF in
       # yantra_odometry_fuser publishes no TF (publish_tf: false).
       publish_odom_tf: true
+      arm_swing_enabled: true
       engine_freq: 200.0
       ik:
         reset: true
         timeout: 0.01
       imu_y_acc_tau: 0.2
-      max_step_angular: 1.0
-      max_step_x: 1.0
-      max_step_xy: 1.0
-      max_step_y: 1.0
-      max_step_z: 1.0
+      max_step_angular: 0.30
+      max_step_x: 0.06
+      max_step_xy: 0.06
+      max_step_y: 0.04
+      max_step_z: 0.05
       phase_reset:
         effort:
           active: false
@@ -61,14 +62,14 @@
         min_phase: 0.9
       stability_stop:
         imu:
-          active: false
+          active: true
           pitch:
-            threshold: 0.19
-            vel_threshold: 1.3
+            threshold: 0.32
+            vel_threshold: 3.5
           roll:
-            threshold: 0.4
-            vel_threshold: 5.7
-        pause_duration: 3.0
+            threshold: 0.35
+            vel_threshold: 4.0
+        pause_duration: 0.8
       tf:
         base_link_frame: base_link
         l_sole_frame: l_sole
@@ -78,29 +79,29 @@
         pitch:
           antiwindup: false
           antiwindup_strategy: legacy
-          d: 0.0
+          d: 0.002
           error_deadband: 2.220446049250313e-16
           i: 0.0
           i_clamp_max: 1.0
           i_clamp_min: -1.0
-          p: 0.0
+          p: 0.02
           save_i_term: false
           tracking_time_constant: .nan
-          u_clamp_max: .inf
-          u_clamp_min: -.inf
+          u_clamp_max: 0.015
+          u_clamp_min: -0.015
         roll:
           antiwindup: false
           antiwindup_strategy: legacy
-          d: 0.005
+          d: 0.002
           error_deadband: 2.220446049250313e-16
           i: 0.0
           i_clamp_max: 1.0
           i_clamp_min: -1.0
-          p: 0.01
+          p: 0.02
           save_i_term: false
           tracking_time_constant: .nan
-          u_clamp_max: .inf
-          u_clamp_min: -.inf
+          u_clamp_max: 0.012
+          u_clamp_min: -0.012
       x_bias: 0.0
       x_speed_multiplier: 1.0
       y_bias: 0.0
@@ -114,7 +115,7 @@
           durability: volatile
           history: keep_last
           reliability: reliable
-    robot_name: alta
+    robot_name: yantra
     start_type_description_service: true
     thread_priority: 50
     update_rate: 75

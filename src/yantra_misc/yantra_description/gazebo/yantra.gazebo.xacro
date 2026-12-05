@@ -8,6 +8,7 @@
         name="gz_ros2_control::GazeboSimROS2ControlPlugin">
         <parameters>$(find quintic_walk)/config/gazebo_sim/controller.yaml</parameters>
         <controller_manager_prefix_node_name>${prefix}/controller_manager</controller_manager_prefix_node_name>
+        <position_proportional_gain>0.25</position_proportional_gain>
         <ros>
           <namespace>${prefix}</namespace>
         </ros>
@@ -247,6 +248,47 @@
       </actuator>
     </transmission>
 
+
+    <!-- Foot contact friction & compliance (symmetric left/right soles) -->
+    <gazebo reference="l_sole">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+      <kp>500000.0</kp>
+      <kd>1500.0</kd>
+      <minDepth>0.001</minDepth>
+      <maxVel>0.1</maxVel>
+      <collision>
+        <surface>
+          <friction>
+            <torsional>
+              <coefficient>0.5</coefficient>
+              <use_patch_radius>true</use_patch_radius>
+              <patch_radius>0.05</patch_radius>
+            </torsional>
+          </friction>
+        </surface>
+      </collision>
+    </gazebo>
+
+    <gazebo reference="r_sole">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+      <kp>500000.0</kp>
+      <kd>1500.0</kd>
+      <minDepth>0.001</minDepth>
+      <maxVel>0.1</maxVel>
+      <collision>
+        <surface>
+          <friction>
+            <torsional>
+              <coefficient>0.5</coefficient>
+              <use_patch_radius>true</use_patch_radius>
+              <patch_radius>0.05</patch_radius>
+            </torsional>
+          </friction>
+        </surface>
+      </collision>
+    </gazebo>
 
     <gazebo reference="cam_link">
       <sensor name="camera" type="camera">

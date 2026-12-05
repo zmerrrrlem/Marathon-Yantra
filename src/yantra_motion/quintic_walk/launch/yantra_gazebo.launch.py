@@ -197,7 +197,7 @@ def generate_launch_description():
         arguments=[
             '-topic', [namespace, '/robot_description'],
             '-name', 'yantra',
-            '-z', '0.35',
+            '-z', '0.275',
             '-allow_renaming', 'true',
         ],
         parameters=[{'use_sim_time': True}],

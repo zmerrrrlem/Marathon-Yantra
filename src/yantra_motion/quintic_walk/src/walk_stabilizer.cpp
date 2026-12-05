@@ -1,5 +1,7 @@
 #include "quintic_walk/walk_stabilizer.hpp"
 
+#include <algorithm>
+
 namespace quintic_walk {
 
   WalkStabilizer::WalkStabilizer(rclcpp_lifecycle::LifecycleNode::SharedPtr node)
@@ -42,14 +44,20 @@ namespace quintic_walk {
     double fused_pitch_correction =
       pid_trunk_fused_pitch_.compute_command(goal_fused.fusedPitch - response.current_fused_pitch, dt);
 
-    // Change trunk x offset (in the trunks frame of reference) based on the PID controllers
-    WalkResponse stabilized_response{ response };
+    // Change trunk x/y offset (in the trunk's frame of reference) based on the PID controllers.
+    // rot_conv fusedRoll > 0 when tilting right (-Y), so error < 0 produces negative roll_corr;
+    // negate it so tilting right shifts the trunk left (+Y) back over the support foot.
+    constexpr double kMaxPitchShift = 0.025;  // m
+    constexpr double kMaxRollShift  = 0.020;  // m
+    double dx = std::clamp(fused_pitch_correction, -kMaxPitchShift, kMaxPitchShift);
+    double dy = std::clamp(-fused_roll_correction, -kMaxRollShift, kMaxRollShift);
 
     tf2::Transform trunk_offset;
-    trunk_offset.setOrigin(tf2::Vector3(fused_pitch_correction, fused_roll_correction, 0.0));
+    trunk_offset.setOrigin(tf2::Vector3(dx, dy, 0.0));
     trunk_offset.setRotation(tf2::Quaternion::getIdentity());
 
     // apply the trunk offset to the trunk pose
+    WalkResponse stabilized_response{ response };
     stabilized_response.support_foot_to_trunk = trunk_offset * response.support_foot_to_trunk;
 
     return stabilized_response;

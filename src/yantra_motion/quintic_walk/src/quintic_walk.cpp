@@ -113,8 +113,10 @@ namespace quintic_walk
       for (uint8_t i = 0; i < joint_size_; i++) { joint_map_[joint_names_[i]] = i; }
 
       init_position_ = true;
-      // Used for initial position smoothing, higher more smooth but slower
-      mot_cont_ = 100;
+      init_step_ = 0;
+      init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+      init_start_pos_.assign(joint_size_, 0.0);
+      init_target_pos_.assign(joint_size_, 0.0);
 
       // Subscribe LAST. The controller node is already being spun by the controller manager's
       // (multi-threaded) executor while on_configure runs, so a callback can fire the moment its
@@ -541,6 +543,12 @@ namespace quintic_walk
 
   void QuinticWalk::robotStateCb(const yantra_msgs::msg::RobotControlState::SharedPtr msg)
   {
+    if (msg->state == yantra_msgs::msg::RobotControlState::WALKING_INIT &&
+      robot_state_ != yantra_msgs::msg::RobotControlState::WALKING_INIT) {
+      init_step_ = 0;
+      init_position_ = true;
+      init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+    }
     robot_state_ = msg->state;
   }
 
@@ -671,20 +679,37 @@ namespace quintic_walk
   }
 
   void QuinticWalk::move_smoother(double& buffer, double current, double target) {
-    // Arguments: current: reference to current servo position, target: target servo position
-    // Optional steps parameter to control smoothing rate (higher = smoother but slower)
-    if (mot_cont_ < 1) {
+    // Remaining steps toward the initial standing target; kept for backward-compatible API.
+    const int remaining = init_total_steps_ - init_step_;
+    if (remaining < 1) {
       buffer = target;
     }
     else {
-      buffer += (target - current) / mot_cont_;
+      buffer += (target - current) / remaining;
     }
   }
 
-  controller_interface::CallbackReturn QuinticWalk::on_activate(const rclcpp_lifecycle::State& previous_state)
+  controller_interface::CallbackReturn QuinticWalk::on_activate(const rclcpp_lifecycle::State& /*previous_state*/)
   {
     // Handle controller restarts and dynamic parameter updating
     walk_engine_->reset();
+    stabilizer_->reset();
+    first_run_ = true;
+
+    // Seed every claimed command interface with current state so activation does not snap.
+    for (size_t i = 0; i < joint_names_.size(); ++i) {
+      double current = 0.0;
+      if (readJointState(joint_names_[i], current)) {
+        writeJointCommand(joint_names_[i], current);
+      }
+    }
+
+    init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+    init_step_ = 0;
+    init_start_pos_.assign(joint_size_, 0.0);
+    init_target_pos_.assign(joint_size_, 0.0);
+    init_position_ = true;
+    robot_state_ = yantra_msgs::msg::RobotControlState::WALKING_INIT;
     return CallbackReturn::SUCCESS;
   }
 
@@ -775,34 +800,55 @@ namespace quintic_walk
 
         // perform all the actual calculations
         if (robot_state_ == yantra_msgs::msg::RobotControlState::WALKING_INIT) {
-          // Smooth move to the start pose. During this phase the engine is reset and driven
-          // toward the initial pose only; do not also run the normal step path, which would
-          // overwrite the smoothed joint goals with raw walk-engine output.
+          // Smooth cosine blend from live joint states to the standing pose (legs + ready arms).
           yantra_msgs::msg::JointCommand joint_goals = initial_position(dt);
 
-          // Only the leg joints come out of IK; never index past what was actually returned
-          const size_t n_init = std::min({ joint_goals.joint_names.size(), joint_goals.positions.size(),
-            sizeof(goal_pos_temp_) / sizeof(goal_pos_temp_[0]) });
-
-          if (mot_cont_ == 100) {
-            for (size_t i = 0; i < n_init; ++i) {
+          if (init_step_ == 0) {
+            init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+            init_start_pos_.assign(joint_size_, 0.0);
+            init_target_pos_.assign(joint_size_, 0.0);
+            for (size_t i = 0; i < joint_size_; ++i) {
               double current = 0.0;
-              if (readJointState(joint_goals.joint_names[i], current)) goal_pos_temp_[i] = current;
+              if (readJointState(joint_names_[i], current)) {
+                init_start_pos_[i] = current;
+                init_target_pos_[i] = current;
+              }
             }
+            const size_t n_init = std::min(joint_goals.joint_names.size(), joint_goals.positions.size());
+            for (size_t i = 0; i < n_init; ++i) {
+              auto it = joint_map_.find(joint_goals.joint_names[i]);
+              if (it != joint_map_.end()) {
+                init_target_pos_[it->second] = joint_goals.positions[i];
+              }
+            }
+            auto set_arm_target = [&](const std::string& name, double val) {
+              auto it = joint_map_.find(name);
+              if (it != joint_map_.end()) {
+                init_target_pos_[it->second] = val;
+              }
+            };
+            const double arm_el = config_.node.arm_swing_enabled ? (35.0 * M_PI / 180.0) : 0.0;
+            set_arm_target("r_sho_pitch", 0.0);
+            set_arm_target("l_sho_pitch", 0.0);
+            set_arm_target("r_sho_roll", 0.0);
+            set_arm_target("l_sho_roll", 0.0);
+            set_arm_target("r_el", arm_el);
+            set_arm_target("l_el", -arm_el);
           }
 
-          for (size_t i = 0; i < n_init; ++i) {
-            double current = 0.0;
-            if (!readJointState(joint_goals.joint_names[i], current)) continue;
-            move_smoother(goal_pos_temp_[i], current, joint_goals.positions[i]);
-            writeJointCommand(joint_goals.joint_names[i], goal_pos_temp_[i]);
+          const double progress = std::min(1.0, static_cast<double>(init_step_ + 1) / init_total_steps_);
+          const double alpha = 0.5 * (1.0 - std::cos(M_PI * progress));
+          for (size_t i = 0; i < joint_size_; ++i) {
+            const double cmd = init_start_pos_[i] + alpha * (init_target_pos_[i] - init_start_pos_[i]);
+            writeJointCommand(joint_names_[i], cmd);
           }
+
           pub_controller_command_->publish(joint_goals);
-          if (mot_cont_ > 0) --mot_cont_;
-          else {
+          ++init_step_;
+          if (init_step_ >= init_total_steps_) {
             init_position_ = false;
             robot_state_ = yantra_msgs::msg::RobotControlState::CONTROLLABLE;
-            mot_cont_ = 100;
+            init_step_ = 0;
           }
         }
         else {
@@ -826,8 +872,9 @@ namespace quintic_walk
               // Arm swing cancels yaw torque at speed, which also eases heading hold.
               writeJointCommand("r_sho_pitch", r_sho_pitch);
               writeJointCommand("l_sho_pitch", l_sho_pitch);
-              writeJointCommand("r_el", -120.0 * M_PI / 180.0);
-              writeJointCommand("l_el", 120.0 * M_PI / 180.0);
+              // Natural ~35 deg forward elbow bend (r_el axis 0 -1 0, l_el axis 0 1 0)
+              writeJointCommand("r_el", 35.0 * M_PI / 180.0);
+              writeJointCommand("l_el", -35.0 * M_PI / 180.0);
             }
 
             // RCLCPP_INFO(node_->get_logger(), "r_sho_pitch: %.2f, l_sho_pitch: %.2f", r_sho_pitch, l_sho_pitch);

@@ -244,3 +244,31 @@ def test_hold_command_uses_ramp_output():
     assert out.y == core.ramp.current_y
     assert out.yaw_rate == core.ramp.current_yaw
     assert 0.0 < out.x < 0.1
+
+
+def test_no_velocity_cliff_on_passthrough_to_hold():
+    core = HeadingCore()
+    sim = SimWalker(drift=0.02, start_delay=0.6)
+    fwd = Twist2D(x=0.15)
+    t = 0.0
+    xs = []
+    states = []
+    for _ in range(int(4.0 * RATE)):
+        t += DT
+        core.on_cmd(fwd, t)
+        rate = sim.step(t)
+        core.on_imu(sim.yaw, rate, t)
+        core.on_walk_status(sim.status, t)
+        out = core.update(t)
+        if out is not None:
+            sim.cmd = out
+            xs.append(out.x)
+            states.append(core.state)
+
+    assert PASSTHROUGH in states
+    assert HOLD in states
+    assert xs[0] > 0.0
+    for prev, curr in zip(xs, xs[1:]):
+        assert curr >= prev - 1e-9
+        assert curr - prev < 0.01
+    assert abs(xs[-1] - 0.15) < 1e-6

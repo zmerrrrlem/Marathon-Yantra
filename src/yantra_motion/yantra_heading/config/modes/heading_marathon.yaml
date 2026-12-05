@@ -12,7 +12,7 @@ heading_controller:
     hold_enabled: true
     hold_kp: 0.6                 # rad/s per rad of heading error
     hold_ki: 0.3                 # removes steady offset from constant drift
-    hold_kd: 0.0
+    hold_kd: 0.05
     hold_max_rate: 0.15          # rad/s, max yaw correction while holding
     hold_deadband_deg: 0.5
     hold_start_delay: 1.0        # s of WALKING before correcting
@@ -20,7 +20,7 @@ heading_controller:
 
     # --- relative turns: ros2 topic pub --once /heading/turn_deg std_msgs/Float64 "{data: 90.0}" ---
     turn_kp: 1.2
-    turn_kd: 0.0
+    turn_kd: 0.05
     turn_max_rate: 0.5           # rad/s
     turn_min_rate: 0.05
     turn_in_place: true
@@ -36,3 +36,7 @@ heading_controller:
     yaw_filter_tau: 0.05
     gyro_filter_tau: 0.05
     rate_limit: 2.0              # rad/s^2 on the yaw correction
+    ramp_accel_x: 0.04
+    ramp_decel_x: 0.06
+    ramp_accel_y: 0.03
+    ramp_accel_yaw: 0.5

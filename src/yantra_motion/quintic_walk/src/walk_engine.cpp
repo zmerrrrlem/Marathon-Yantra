@@ -346,7 +346,7 @@ namespace quintic_walk {
       factor = last_phase_ / 0.5;
     }
     else {
-      factor = last_phase_;
+      factor = (last_phase_ - 0.5) / 0.5;
     }
     if (force_smooth_step_transition_) {
       // special case where we want a smooth transition while having a very low sampling rate
@@ -423,30 +423,29 @@ namespace quintic_walk {
       }
     }
     else {
-      // reset all foot change parameters
-      // when we do start step, only transform the y coordinate since we stand still and only move trunk sideward
-      trunk_pos_at_foot_change_ = { 0.0, trunk_pos_at_foot_change_.y() - support_to_next_.getOrigin().y(),
-                                   config_.trunk_height };
+      // Preserve is_left_support_foot_ so the phase/support invariant holds from tick 1
+      // (calling stepFromOrders here flipped is_left_support_foot_ while phase_ < 0.5).
+      double support_sign = (is_left_support_foot_ ? 1.0 : -1.0);
+      support_to_last_.setIdentity();
+      support_to_last_.getOrigin()[1] = -support_sign * config_.foot_distance;
+      support_to_next_.setIdentity();
+      support_to_next_.getOrigin()[1] = -support_sign * config_.foot_distance;
+      trunk_pos_at_foot_change_ = {
+        config_.trunk_x_offset,
+        -support_sign * config_.foot_distance / 2.0 + config_.trunk_y_offset,
+        config_.trunk_height
+      };
       trunk_pos_vel_at_foot_change_.setZero();
       trunk_pos_acc_at_foot_change_.setZero();
       trunk_orientation_pos_at_last_foot_change_ = { 0.0, config_.trunk_pitch, 0.0 };
       trunk_orientation_vel_at_last_foot_change_.setZero();
       trunk_orientation_acc_at_foot_change_.setZero();
-      foot_pos_at_foot_change_ = { 0.0, support_to_next_.getOrigin().y() * -1, 0.0 };
+      foot_pos_at_foot_change_ = { 0.0, -support_sign * config_.foot_distance, 0.0 };
       foot_pos_vel_at_foot_change_.setZero();
       foot_pos_acc_at_foot_change_.setZero();
       foot_orientation_pos_at_last_foot_change_.setZero();
       foot_orientation_vel_at_last_foot_change_.setZero();
       foot_orientation_acc_at_foot_change_.setZero();
-      support_to_last_.setIdentity();
-      support_to_next_.setIdentity();
-      if (is_left_support_foot_) {
-        support_to_next_.getOrigin()[1] = -config_.foot_distance;
-      }
-      else {
-        support_to_next_.getOrigin()[1] = config_.foot_distance;
-      }
-      stepFromOrders({ 0, 0, 0 }, 0);
     }
 
     // Reset the trajectories
@@ -588,8 +587,12 @@ namespace quintic_walk {
     double trunk_vel_next = support_to_next_.getOrigin().x() / half_period;
 
     // Trunk position
-    if (start_movement || start_step) {
-      trunk_spline_.x()->addPoint(0.0, 0.0, 0.0, 0.0);
+    if (start_movement) {
+      trunk_spline_.x()->addPoint(0.0, config_.trunk_x_offset, 0.0, 0.0);
+    }
+    else if (start_step) {
+      trunk_spline_.x()->addPoint(0.0, trunk_pos_at_foot_change_.x(), trunk_pos_vel_at_foot_change_.x(),
+        trunk_pos_acc_at_foot_change_.x());
     }
     else {
       trunk_spline_.x()->addPoint(0.0, trunk_pos_at_foot_change_.x(), trunk_pos_vel_at_foot_change_.x(),
@@ -804,14 +807,13 @@ namespace quintic_walk {
 
   void WalkEngine::computeArmAngle(double& r_sho_pitch, double& l_sho_pitch)
   {
-    
-    double x_move_amplitude_ = 0.05;
+    double x_move_amplitude_ = std::clamp(request_.linear_orders[0], -0.10, 0.10);
     double arm_swing_gain_ = 0.1; // Gain for arm swing, adjust as needed
     double time_ = arm_phase_;
     double period_time_ = 1.0 / config_.freq;
 
     // Compute arm swing
-    if (x_move_amplitude_ == 0)
+    if (std::abs(x_move_amplitude_) < 1e-4 || engine_state_ == WalkState::IDLE)
     {
       r_sho_pitch = 0;
       l_sho_pitch = 0;
