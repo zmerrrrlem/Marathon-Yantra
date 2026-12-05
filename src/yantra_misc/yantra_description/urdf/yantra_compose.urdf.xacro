@@ -20,8 +20,8 @@
   <xacro:include filename="$(find yantra_description)/urdf/yantravira/yantravira.urdf.xacro" />
 
   <!-- TF: base_link is the root; body_link is the torso; add compatibility frames -->
-  <!-- base_footprint is fixed to base_link at z=-0.343 -->
-  <!-- body_link is the torso (from Yantra base_link mapped to body_link) -->
+  <!-- base_footprint is fixed to base_link at the new foot-mesh bottom z=-0.31313 -->
+  <!-- body_link is the torso (from the CAD base_link, rotated by Rz(+90°)) -->
   <!-- imu_link fixed to body_link -->
   <!-- cam_link on head -->
   <!-- l_sole / r_sole on legs -->
@@ -34,7 +34,7 @@
   <joint name="base_joint" type="fixed">
     <parent link="base_link"/>
     <child link="base_footprint"/>
-    <origin xyz="0.0 0.0 -0.343" rpy="0 0 0"/>
+    <origin xyz="0.0 0.0 -0.31313" rpy="0 0 0"/>
   </joint>
 
   <!-- body_link: torso, child of base_link -->
@@ -46,9 +46,9 @@
 
   <link name="body_link">
     <visual>
-      <!-- base_link.STL vertices are in SolidWorks world coordinates. Offset and 90° yaw
-           re-fitted 2026-11-27 so the torso lines up with the hip/shoulder/head joints. -->
-      <origin xyz="-1.44455 -0.76202 -1.05660" rpy="-0.00043 0.00099 1.56710" />
+      <!-- base_link.STL is the CAD export; the whole CAD base frame is rotated into ROS by
+           Rz(+90°), so this visual origin is S * t_cad with rpy = S. -->
+      <origin xyz="-1.4659 -0.76456 -1.0525" rpy="0 0 1.5707963" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/base_link.STL" />
       </geometry>
@@ -58,25 +58,26 @@
     </visual>
     <visual>
       <!-- head-pan servo + neck mount: missing from the yantravira base_link.STL export,
-           cut from the old meshes/yantra/body.stl (same robot, already in the body_link frame) -->
-      <origin xyz="0 0 0" rpy="0 0 0" />
+           cut from the old meshes/yantra/body.stl (old body_link frame), moved into the new
+           body frame with M_body = V_new * V_old^-1. -->
+      <origin xyz="-0.023722 0.001748 0.004239" rpy="0.00099158 0.00042634 0.00369633" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/neck_servo.STL" />
       </geometry>
       <material name="white" />
     </visual>
     <collision>
-      <!-- simple box fitted to the mesh (replaces 47924-triangle mesh collision; includes neck servo) -->
-      <origin xyz="-0.0003 -0.0014 0.1000" rpy="0 0 0" />
+      <!-- axis-aligned box around body_link.STL + neck_servo.STL in the new body frame -->
+      <origin xyz="-0.02399 0.00030 0.10423" rpy="0 0 0" />
       <geometry>
-        <box size="0.1216 0.1570 0.2175" />
+        <box size="0.1210 0.1570 0.2174" />
       </geometry>
     </collision>
     <inertial>
-      <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0044 -0.0013 0.0811" rpy="0 0 0" />
+      <!-- centre of mass and inertia computed from the CAD mesh in the new body frame, scaled to 2.8 kg -->
+      <origin xyz="-0.01926 0.00041 0.08529" rpy="0 0 0" />
       <mass value="2.8" />
-      <inertia ixx="0.01526" ixy="-1.525e-05" ixz="-0.0001018" iyy="0.01148" iyz="4.89e-06" izz="0.009562" />
+      <inertia ixx="0.0152618" ixy="-1.179e-06" ixz="-0.00010432" iyy="0.0114842" iyz="6.417e-06" izz="0.0095622" />
     </inertial>
   </link>
 

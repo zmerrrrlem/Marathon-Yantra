@@ -35,6 +35,9 @@
     node:
       debug_active: true
       rviz_visualization: true
+      # quintic_walk owns odom -> base_link in this stack; the EKF in
+      # yantra_odometry_fuser publishes no TF (publish_tf: false).
+      publish_odom_tf: true
       engine_freq: 200.0
       ik:
         reset: true

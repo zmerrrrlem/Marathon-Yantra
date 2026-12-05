@@ -31,10 +31,11 @@
   <!-- -0.028365 -0.017449" to rotate the whole subtree into the robot frame. -->
   <!-- Here the joints are normalized to ROS Z-up/X-forward (rpy=0), so that -->
   <!-- same rotation is baked into every mesh <visual>/<collision> origin. -->
-  <!-- FIX 2026-11-27: that baked rotation was missing a 90° yaw and each mesh had a different -->
-  <!-- offset, so parts sat 1-9 cm away from their joints. Every <visual> origin below was -->
-  <!-- re-fitted by matching each mesh to the old meshes/yantra parts (fit error ~1 mm); the -->
-  <!-- ankle-roll, elbow and claw meshes take the correction of the neighbour they already fit. -->
+  <!-- NEW 2026-12-05: geometry is now taken directly from Yantravira-urdf1. The global CAD->ROS -->
+  <!-- transform is S = Rz(+90°); root joints use S*t_cad and downstream joints use Q*t_cad with -->
+  <!-- Q = S*R0, R0 = rpy(1.5708 -0.028365 -0.017449). Each mesh is byte-identical to the CAD STL, -->
+  <!-- so its visual origin is identity translation + rpy(Q). Boxes/inertias are recomputed from -->
+  <!-- the Q-rotated mesh, keeping the existing masses. -->
   <!-- body_link is defined in yantra_compose.urdf.xacro (visual/collision/inertial) -->
 
   <!-- === Left Leg === -->
@@ -43,7 +44,7 @@
   <joint name="l_hip_yaw" type="revolute">
     <parent link="body_link" />
     <child link="l_hip_yaw_link" />
-    <origin xyz="0.024 0.043 0.039" rpy="0 0 0" />
+    <origin xyz="0 0.04493 0" rpy="0 0 0" />
     <axis xyz="0 0 -1" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -51,7 +52,7 @@
 
   <link name="l_hip_yaw_link">
     <visual>
-      <origin xyz="-0.00014 -0.00016 -0.04245" rpy="1.56380 -0.02977 1.56843" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_leg_yaw_1.STL" />
       </geometry>
@@ -59,16 +60,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 3676-triangle mesh collision) -->
-      <origin xyz="0.0000 -0.0001 -0.0660" rpy="0 0 0" />
+      <origin xyz="-6.1595975e-08 -5.3359584e-09 -0.023720136" rpy="0 0 0" />
       <geometry>
-        <box size="0.0595 0.0282 0.0475" />
+        <box size="0.059617161 0.029022179 0.0474405" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0010 -0.0001 -0.0528" rpy="0 0 0" />
+      <origin xyz="0.0011032409 -1.9270983e-05 -0.010333693" rpy="0 0 0" />
       <mass value="0.023" />
-      <inertia ixx="4.476e-06" ixy="2.064e-08" ixz="7.338e-07" iyy="1.321e-05" iyz="-2.36e-10" izz="1.202e-05" />
+      <inertia ixx="4.4888092e-06" ixy="1.5148002e-07" ixz="7.8645701e-07" iyy="1.3208886e-05" iyz="-1.3741507e-08" izz="1.2013848e-05" />
     </inertial>
   </link>
 
@@ -76,7 +77,7 @@
   <joint name="l_hip_roll" type="revolute">
     <parent link="l_hip_yaw_link" />
     <child link="l_hip_roll_link" />
-    <origin xyz="-0.061 -0.001 -0.077" rpy="0 0 0" />
+    <origin xyz="0.025326062 -0.00043961726 -0.033500093" rpy="0 0 0" />
     <axis xyz="-1 0 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -84,7 +85,7 @@
 
   <link name="l_hip_roll_link">
     <visual>
-      <origin xyz="0.08635 -0.00046 0.00102" rpy="1.55957 -0.03509 1.56542" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_leg_roll_1.STL" />
       </geometry>
@@ -92,16 +93,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 18190-triangle mesh collision) -->
-      <origin xyz="0.0367 -0.0015 -0.0159" rpy="0 0 0" />
+      <origin xyz="-0.049686468 -0.00070876496 -0.016374957" rpy="0 0 0" />
       <geometry>
-        <box size="0.1015 0.0536 0.0646" />
+        <box size="0.10153218 0.053635124 0.063449977" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0346 -0.0001 -0.0145" rpy="0 0 0" />
+      <origin xyz="-0.051936727 0.00086532345 -0.014949223" rpy="0 0 0" />
       <mass value="0.239" />
-      <inertia ixx="9.21e-05" ixy="1.061e-06" ixz="-8.447e-06" iyy="0.0002385" iyz="9.899e-07" izz="0.000206" />
+      <inertia ixx="9.1967207e-05" ixy="2.7354797e-06" ixz="-7.1596057e-06" iyy="0.00023846438" iyz="8.4596745e-07" izz="0.00020614267" />
     </inertial>
   </link>
 
@@ -109,7 +110,7 @@
   <joint name="l_hip_pitch" type="revolute">
     <parent link="l_hip_roll_link" />
     <child link="l_hip_pitch_link" />
-    <origin xyz="0.057 -0.029 0.001" rpy="0 0 0" />
+    <origin xyz="-0.029795463 0.00051995071 1.0941748e-07" rpy="0 0 0" />
     <axis xyz="0 1 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -117,7 +118,7 @@
 
   <link name="l_hip_pitch_link">
     <visual>
-      <origin xyz="0.00008 0.02935 0.00013" rpy="1.56160 -0.02879 1.57110" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_leg_pitch_1.STL" />
       </geometry>
@@ -125,16 +126,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 8586-triangle mesh collision) -->
-      <origin xyz="0.0008 0.0281 -0.0586" rpy="0 0 0" />
+      <origin xyz="-8.1507723e-05 -0.0010975724 -0.058721614" rpy="0 0 0" />
       <geometry>
-        <box size="0.0406 0.0535 0.1455" />
+        <box size="0.041241641 0.053885105 0.14544325" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0008 0.0293 -0.0928" rpy="0 0 0" />
+      <origin xyz="-0.00017236031 -7.0951625e-05 -0.092968011" rpy="0 0 0" />
       <mass value="0.142" />
-      <inertia ixx="0.0001372" ixy="9.648e-09" ixz="6.579e-07" iyy="0.0001178" iyz="-8.2e-07" izz="4.555e-05" />
+      <inertia ixx="0.00013723453" ixy="-3.3721734e-07" ixz="-2.002384e-07" iyy="0.00011784344" iyz="-8.4751933e-07" izz="4.554501e-05" />
     </inertial>
   </link>
 
@@ -142,7 +143,7 @@
   <joint name="l_knee" type="revolute">
     <parent link="l_hip_pitch_link" />
     <child link="l_knee_link" />
-    <origin xyz="0.001 -0.006 -0.117" rpy="0 0 0" />
+    <origin xyz="-0.00019761674 3.38568e-06 -0.11744324" rpy="0 0 0" />
     <axis xyz="0 1 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -150,7 +151,7 @@
 
   <link name="l_knee_link">
     <visual>
-      <origin xyz="0.00062 0.03406 -0.10313" rpy="-1.54793 0.02863 -1.57259" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_leg_pitch_3.STL" />
       </geometry>
@@ -158,16 +159,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 5084-triangle mesh collision) -->
-      <origin xyz="0.0006 0.0345 -0.0581" rpy="0 0 0" />
+      <origin xyz="0.00094957276 -0.00051657485 -0.044989794" rpy="0 0 0" />
       <geometry>
-        <box size="0.0283 0.0521 0.1177" />
+        <box size="0.030808401 0.052511304 0.11777319" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0005 0.0345 -0.0581" rpy="0 0 0" />
+      <origin xyz="0.00094734022 -0.00051653635 -0.044991541" rpy="0 0 0" />
       <mass value="0.024" />
-      <inertia ixx="3.958e-05" ixy="-3.236e-08" ixz="3.79e-08" iyy="2.682e-05" iyz="2.847e-09" izz="1.609e-05" />
+      <inertia ixx="3.9568779e-05" ixy="-2.2123041e-07" ixz="4.9881961e-07" iyy="2.6827302e-05" iyz="-8.6625921e-09" izz="1.6098843e-05" />
     </inertial>
   </link>
 
@@ -175,7 +176,7 @@
   <joint name="l_ank_pitch" type="revolute">
     <parent link="l_knee_link" />
     <child link="l_ank_pitch_link" />
-    <origin xyz="0.001 0.047 -0.117" rpy="0 0 0" />
+    <origin xyz="0.0018787479 -3.2645079e-05 -0.090132469" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -183,7 +184,7 @@
 
   <link name="l_ank_pitch_link">
     <visual>
-      <origin xyz="0.00027 -0.01244 -0.00010" rpy="1.57992 -0.03063 1.56656" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_leg_pitch_5.STL" />
       </geometry>
@@ -191,16 +192,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 18190-triangle mesh collision) -->
-      <origin xyz="-0.0194 -0.0142 -0.0187" rpy="0 0 0" />
+      <origin xyz="-0.019320599 -0.0017258761 -0.01849865" rpy="0 0 0" />
       <geometry>
-        <box size="0.1015 0.0525 0.0653" />
+        <box size="0.10157334 0.052635256 0.064993847" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="-0.0218 -0.0124 -0.0184" rpy="0 0 0" />
+      <origin xyz="-0.021852317 0.00033551296 -0.018523287" rpy="0 0 0" />
       <mass value="0.239" />
-      <inertia ixx="9.417e-05" ixy="8.157e-07" ixz="-8.773e-06" iyy="0.0002407" iyz="8.967e-07" izz="0.000206" />
+      <inertia ixx="9.4385601e-05" ixy="2.759592e-06" ixz="-9.7796341e-06" iyy="0.00024068045" iyz="9.55645e-07" izz="0.00020578141" />
     </inertial>
   </link>
 
@@ -208,7 +209,7 @@
   <joint name="l_ank_roll" type="revolute">
     <parent link="l_ank_pitch_link" />
     <child link="l_ank_roll_link" />
-    <origin xyz="0.007 -0.012 -0.036" rpy="0 0 0" />
+    <origin xyz="0.030358706 -0.00052697364 -0.035526205" rpy="0 0 0" />
     <axis xyz="1 0 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -216,7 +217,7 @@
 
   <link name="l_ank_roll_link">
     <visual>
-      <origin xyz="0.00484 0.00681 -0.00019" rpy="1.57992 -0.03063 1.56656" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_leg_roll_5.STL" />
       </geometry>
@@ -225,9 +226,9 @@
     <!-- collision removed: the l_sole/r_sole box is the foot contact -->
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="-0.0211 0.0118 -0.0295" rpy="0 0 0" />
+      <origin xyz="-0.025577172 0.0053021981 -0.02952436" rpy="0 0 0" />
       <mass value="0.033" />
-      <inertia ixx="1.306e-05" ixy="2.1e-09" ixz="2.587e-08" iyy="2.797e-05" iyz="7.258e-07" izz="3.374e-05" />
+      <inertia ixx="1.3063143e-05" ixy="1.9627439e-07" ixz="-1.5247493e-07" iyy="2.7968985e-05" iyz="7.4123041e-07" izz="3.3737205e-05" />
     </inertial>
   </link>
 
@@ -258,7 +259,7 @@
   <joint name="r_hip_yaw" type="revolute">
     <parent link="body_link" />
     <child link="r_hip_yaw_link" />
-    <origin xyz="0.024 -0.046 0.039" rpy="0 0 0" />
+    <origin xyz="0 -0.04493 0" rpy="0 0 0" />
     <axis xyz="0 0 -1" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -266,7 +267,7 @@
 
   <link name="r_hip_yaw_link">
     <visual>
-      <origin xyz="0.00007 0.00024 -0.04250" rpy="1.56403 -0.02889 1.53240" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_leg_yaw_2.STL" />
       </geometry>
@@ -274,16 +275,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 3672-triangle mesh collision) -->
-      <origin xyz="0.0002 0.0002 -0.0660" rpy="0 0 0" />
+      <origin xyz="-6.1604604e-08 -5.7893947e-09 -0.023720137" rpy="0 0 0" />
       <geometry>
-        <box size="0.0595 0.0282 0.0475" />
+        <box size="0.059617164 0.029022188 0.047440498" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0012 0.0002 -0.0528" rpy="0 0 0" />
+      <origin xyz="0.0011029124 1.9141682e-05 -0.010333284" rpy="0 0 0" />
       <mass value="0.023" />
-      <inertia ixx="4.476e-06" ixy="3.284e-08" ixz="7.352e-07" iyy="1.321e-05" iyz="-2.438e-09" izz="1.202e-05" />
+      <inertia ixx="4.4885219e-06" ixy="-1.5140655e-07" ixz="7.8621457e-07" iyy="1.3208532e-05" iyz="1.3646753e-08" izz="1.2013765e-05" />
     </inertial>
   </link>
 
@@ -291,7 +292,7 @@
   <joint name="r_hip_roll" type="revolute">
     <parent link="r_hip_yaw_link" />
     <child link="r_hip_roll_link" />
-    <origin xyz="-0.061 0.001 -0.077" rpy="0 0 0" />
+    <origin xyz="0.025326062 0.00043959963 -0.033500093" rpy="0 0 0" />
     <axis xyz="-1 0 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -299,7 +300,7 @@
 
   <link name="r_hip_roll_link">
     <visual>
-      <origin xyz="0.08617 -0.00024 0.00101" rpy="1.56091 -0.02470 1.53353" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_leg_roll_2.STL" />
       </geometry>
@@ -307,16 +308,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 17494-triangle mesh collision) -->
-      <origin xyz="0.0365 0.0011 -0.0159" rpy="0 0 0" />
+      <origin xyz="-0.049686468 0.00070876005 -0.016374956" rpy="0 0 0" />
       <geometry>
-        <box size="0.1015 0.0535 0.0644" />
+        <box size="0.10153218 0.053635125 0.063449973" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0344 -0.0001 -0.0144" rpy="0 0 0" />
+      <origin xyz="-0.05193628 -0.00086522536 -0.014949137" rpy="0 0 0" />
       <mass value="0.24" />
-      <inertia ixx="9.245e-05" ixy="1.846e-07" ixz="-8.324e-06" iyy="0.0002395" iyz="-8.345e-07" izz="0.0002069" />
+      <inertia ixx="9.2351935e-05" ixy="-2.7469783e-06" ixz="-7.1913649e-06" iyy="0.00023946521" iyz="-8.4959235e-07" izz="0.00020700778" />
     </inertial>
   </link>
 
@@ -324,7 +325,7 @@
   <joint name="r_hip_pitch" type="revolute">
     <parent link="r_hip_roll_link" />
     <child link="r_hip_pitch_link" />
-    <origin xyz="0.057 0.031 0.001" rpy="0 0 0" />
+    <origin xyz="-0.029795512 -0.00051718844 1.0974548e-07" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -332,7 +333,7 @@
 
   <link name="r_hip_pitch_link">
     <visual>
-      <origin xyz="-0.00026 -0.03151 0.00004" rpy="1.56180 -0.02925 1.53338" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_leg_pitch_2.STL" />
       </geometry>
@@ -340,16 +341,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 8562-triangle mesh collision) -->
-      <origin xyz="0.0004 -0.0302 -0.0587" rpy="0 0 0" />
+      <origin xyz="-8.1508468e-05 0.0010975115 -0.058721624" rpy="0 0 0" />
       <geometry>
-        <box size="0.0407 0.0536 0.1454" />
+        <box size="0.041241648 0.053885077 0.14544326" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0004 -0.0314 -0.0929" rpy="0 0 0" />
+      <origin xyz="-0.00017226306 7.0955102e-05 -0.092967936" rpy="0 0 0" />
       <mass value="0.142" />
-      <inertia ixx="0.0001372" ixy="-6.339e-08" ixz="6.444e-07" iyy="0.0001178" iyz="8.904e-07" izz="4.555e-05" />
+      <inertia ixx="0.00013723453" ixy="3.3697819e-07" ixz="-2.0008382e-07" iyy="0.00011784339" iyz="8.4752492e-07" izz="4.5544971e-05" />
     </inertial>
   </link>
 
@@ -357,7 +358,7 @@
   <joint name="r_knee" type="revolute">
     <parent link="r_hip_pitch_link" />
     <child link="r_knee_link" />
-    <origin xyz="0.001 0.005 -0.117" rpy="0 0 0" />
+    <origin xyz="-0.00019761674 -3.4597007e-06 -0.11744324" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -365,7 +366,7 @@
 
   <link name="r_knee_link">
     <visual>
-      <origin xyz="0.00010 -0.03620 -0.01306" rpy="1.59835 -0.02620 -1.61035" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_leg_pitch_4.STL" />
       </geometry>
@@ -373,16 +374,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 5084-triangle mesh collision) -->
-      <origin xyz="0.0004 -0.0366 -0.0581" rpy="0 0 0" />
+      <origin xyz="0.000949572 0.00051654686 -0.044989796" rpy="0 0 0" />
       <geometry>
-        <box size="0.0288 0.0522 0.1178" />
+        <box size="0.030808408 0.05251125 0.11777318" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0004 -0.0366 -0.0581" rpy="0 0 0" />
+      <origin xyz="0.00094734002 0.00051650803 -0.044991541" rpy="0 0 0" />
       <mass value="0.024" />
-      <inertia ixx="3.958e-05" ixy="-5.096e-08" ixz="1.494e-07" iyy="2.682e-05" iyz="1.223e-08" izz="1.609e-05" />
+      <inertia ixx="3.956878e-05" ixy="2.2123232e-07" ixz="4.9881936e-07" iyy="2.6827303e-05" iyz="8.6555821e-09" izz="1.6098843e-05" />
     </inertial>
   </link>
 
@@ -390,7 +391,7 @@
   <joint name="r_ank_pitch" type="revolute">
     <parent link="r_knee_link" />
     <child link="r_ank_pitch_link" />
-    <origin xyz="0.001 -0.051 -0.117" rpy="0 0 0" />
+    <origin xyz="0.0018787479 3.2588549e-05 -0.090132469" rpy="0 0 0" />
     <axis xyz="0 1 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -398,7 +399,7 @@
 
   <link name="r_ank_pitch_link">
     <visual>
-      <origin xyz="-0.00000 0.01439 -0.00012" rpy="1.58033 -0.03041 1.53346" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_leg_pitch_6.STL" />
       </geometry>
@@ -406,16 +407,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 16482-triangle mesh collision) -->
-      <origin xyz="-0.0197 0.0174 -0.0187" rpy="0 0 0" />
+      <origin xyz="-0.019320599 0.0029894516 -0.018498658" rpy="0 0 0" />
       <geometry>
-        <box size="0.1015 0.0500 0.0653" />
+        <box size="0.10157334 0.050108108 0.064993832" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="-0.0222 0.0147 -0.0186" rpy="0 0 0" />
+      <origin xyz="-0.022020444 -0.00017278541 -0.018663891" rpy="0 0 0" />
       <mass value="0.238" />
-      <inertia ixx="9.29e-05" ixy="-7.511e-07" ixz="-8.039e-06" iyy="0.0002399" iyz="-1.412e-06" izz="0.0002048" />
+      <inertia ixx="9.3151895e-05" ixy="-3.6351685e-06" ixz="-9.0614206e-06" iyy="0.00023979483" iyz="-1.6817559e-06" izz="0.00020465095" />
     </inertial>
   </link>
 
@@ -423,7 +424,7 @@
   <joint name="r_ank_roll" type="revolute">
     <parent link="r_ank_pitch_link" />
     <child link="r_ank_roll_link" />
-    <origin xyz="0.006 0.014 -0.036" rpy="0 0 0" />
+    <origin xyz="0.030358706 0.00052695541 -0.035526206" rpy="0 0 0" />
     <axis xyz="1 0 0" />
     <limit effort="12.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -431,7 +432,7 @@
 
   <link name="r_ank_roll_link">
     <visual>
-      <origin xyz="-0.02022 0.00675 0.00003" rpy="1.58033 -0.03041 1.53346" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_leg_roll_6.STL" />
       </geometry>
@@ -440,9 +441,9 @@
     <!-- collision removed: the l_sole/r_sole box is the foot contact -->
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="-0.0462 0.0020 -0.0293" rpy="0 0 0" />
+      <origin xyz="-0.025577056 -0.0053021074 -0.029524459" rpy="0 0 0" />
       <mass value="0.033" />
-      <inertia ixx="1.306e-05" ixy="8.929e-08" ixz="2.84e-08" iyy="2.797e-05" iyz="-7.529e-07" izz="3.373e-05" />
+      <inertia ixx="1.3063119e-05" ixy="-1.9617657e-07" ixz="-1.5256865e-07" iyy="2.7968926e-05" iyz="-7.4136125e-07" izz="3.3737228e-05" />
     </inertial>
   </link>
 
@@ -473,7 +474,7 @@
   <joint name="l_sho_pitch" type="revolute">
     <parent link="body_link" />
     <child link="l_sho_pitch_link" />
-    <origin xyz="-0.007 0.065 0.185" rpy="0 0 0" />
+    <origin xyz="-0.0045 0.05293 0.1593" rpy="0 0 0" />
     <axis xyz="0 1 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -481,7 +482,7 @@
 
   <link name="l_sho_pitch_link">
     <visual>
-      <origin xyz="0.00011 -0.01410 0.00014" rpy="1.56168 -0.02839 1.55137" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_arm_pitch_1.STL" />
       </geometry>
@@ -489,16 +490,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 3168-triangle mesh collision) -->
-      <origin xyz="0.0003 0.0334 -0.0136" rpy="0 0 0" />
+      <origin xyz="-4.0598803e-08 0.047499996 -0.013959913" rpy="0 0 0" />
       <geometry>
-        <box size="0.0476 0.0541 0.0500" />
+        <box size="0.04700016 0.054000005 0.049919987" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0012 0.0275 -0.0065" rpy="0 0 0" />
+      <origin xyz="0.00090579491 0.041604933 -0.0066380905" rpy="0 0 0" />
       <mass value="0.013" />
-      <inertia ixx="6.64e-06" ixy="-2.726e-07" ixz="3.017e-07" iyy="6.771e-06" iyz="1.896e-06" izz="9.486e-06" />
+      <inertia ixx="6.6465128e-06" ixy="-2.5568011e-07" ixz="3.2328829e-07" iyy="6.7695183e-06" iyz="1.8984596e-06" izz="9.4807811e-06" />
     </inertial>
   </link>
 
@@ -506,7 +507,7 @@
   <joint name="l_sho_roll" type="revolute">
     <parent link="l_sho_pitch_link" />
     <child link="l_sho_roll_link" />
-    <origin xyz="-0.004 0.050 -0.028" rpy="0 0 0" />
+    <origin xyz="-1.0732581e-07 0.063499991 -0.02800002" rpy="0 0 0" />
     <axis xyz="-1 0 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -514,7 +515,7 @@
 
   <link name="l_sho_roll_link">
     <visual>
-      <origin xyz="0.00454 -0.00033 0.00110" rpy="1.56036 -0.02424 -1.58730" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_arm_roll_1.STL" />
       </geometry>
@@ -522,16 +523,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 9096-triangle mesh collision) -->
-      <origin xyz="0.0012 -0.0031 -0.0557" rpy="0 0 0" />
+      <origin xyz="0.0032999982 0.0032939638 -0.056824995" rpy="0 0 0" />
       <geometry>
-        <box size="0.0452 0.0451 0.1381" />
+        <box size="0.045100019 0.045100002 0.13765011" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0038 -0.0002 -0.0555" rpy="0 0 0" />
+      <origin xyz="0.00015714192 0.00015447685 -0.056559919" rpy="0 0 0" />
       <mass value="0.139" />
-      <inertia ixx="0.0003058" ixy="-5.763e-09" ixz="-1.375e-06" iyy="0.0003048" iyz="-3.215e-07" izz="2.552e-05" />
+      <inertia ixx="0.00030577307" ixy="3.5001416e-09" ixz="-1.5290607e-06" iyy="0.00030484087" iyz="1.5230863e-06" izz="2.5533329e-05" />
     </inertial>
   </link>
 
@@ -539,7 +540,7 @@
   <joint name="l_el" type="revolute">
     <parent link="l_sho_roll_link" />
     <child link="l_el_link" />
-    <origin xyz="-0.016 0.014 -0.093" rpy="0 0 0" />
+    <origin xyz="-5.226525e-07 -6.0339889e-06 -0.11365" rpy="0 0 0" />
     <axis xyz="0 1 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -547,7 +548,7 @@
 
   <link name="l_el_link">
     <visual>
-      <origin xyz="0.03357 0.00208 0.00103" rpy="1.56036 -0.02424 -1.58730" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_arm_pitch_3.STL" />
       </geometry>
@@ -555,16 +556,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 6572-triangle mesh collision) -->
-      <origin xyz="0.0435 0.0015 -0.0568" rpy="0 0 0" />
+      <origin xyz="-0.010644622 0.00076248388 -0.05764768" rpy="0 0 0" />
       <geometry>
-        <box size="0.0556 0.0489 0.1378" />
+        <box size="0.055300245 0.049024995 0.13729538" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0433 0.0028 -0.0601" rpy="0 0 0" />
+      <origin xyz="-0.010399208 -0.00042312831 -0.061051995" rpy="0 0 0" />
       <mass value="0.085" />
-      <inertia ixx="4.037e-05" ixy="-5.572e-07" ixz="4.047e-06" iyy="4.694e-05" iyz="-4.892e-07" izz="3.101e-05" />
+      <inertia ixx="4.0287063e-05" ixy="-5.2968258e-07" ixz="-4.1453434e-06" iyy="4.6933826e-05" iyz="5.6594267e-07" izz="3.1097406e-05" />
     </inertial>
   </link>
 
@@ -572,7 +573,7 @@
   <joint name="l_claw" type="revolute">
     <parent link="l_el_link" />
     <child link="l_claw_link" />
-    <origin xyz="-0.002 -0.036 0.005" rpy="0 0 0" />
+    <origin xyz="0.0050054525 -0.00057501967 -0.063500018" rpy="0 0 0" />
     <axis xyz="1 0 0" />
     <limit effort="2.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -580,7 +581,7 @@
 
   <link name="l_claw_link">
     <visual>
-      <origin xyz="-0.00038 0.04003 0.00142" rpy="1.56036 -0.02424 -1.58730" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/left_claw.STL" />
       </geometry>
@@ -588,16 +589,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 2150-triangle mesh collision) -->
-      <origin xyz="0.0061 0.0409 -0.0297" rpy="0 0 0" />
+      <origin xyz="-0.0069339783 -0.00061086142 -0.031005492" rpy="0 0 0" />
       <geometry>
-        <box size="0.0498 0.0503 0.0843" />
+        <box size="0.050285059 0.050278315 0.083835085" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="-0.0016 0.0415 -0.0342" rpy="0 0 0" />
+      <origin xyz="0.00084218177 -0.0013230718 -0.035664987" rpy="0 0 0" />
       <mass value="0.013" />
-      <inertia ixx="9.113e-06" ixy="-1.16e-08" ixz="1.673e-06" iyy="6.546e-06" iyz="-3.392e-07" izz="5.686e-06" />
+      <inertia ixx="9.0780318e-06" ixy="-2.4993936e-09" ixz="-1.7077544e-06" iyy="6.5427257e-06" iyz="3.4403168e-07" izz="5.7244367e-06" />
     </inertial>
   </link>
 
@@ -605,7 +606,7 @@
   <joint name="r_sho_pitch" type="revolute">
     <parent link="body_link" />
     <child link="r_sho_pitch_link" />
-    <origin xyz="-0.007 -0.074 0.185" rpy="0 0 0" />
+    <origin xyz="-0.0045 -0.05234 0.1595" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -613,7 +614,7 @@
 
   <link name="r_sho_pitch_link">
     <visual>
-      <origin xyz="-0.00018 0.01982 0.00012" rpy="1.56311 -0.02823 1.55094" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_arm_pitch_2.STL" />
       </geometry>
@@ -621,16 +622,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 3168-triangle mesh collision) -->
-      <origin xyz="-0.0002 -0.0277 -0.0137" rpy="0 0 0" />
+      <origin xyz="-3.3906781e-08 -0.047500003 -0.013959882" rpy="0 0 0" />
       <geometry>
-        <box size="0.0474 0.0541 0.0499" />
+        <box size="0.047000156 0.054000018 0.049919968" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0007 -0.0218 -0.0065" rpy="0 0 0" />
+      <origin xyz="0.00090580059 -0.041604938 -0.0066380647" rpy="0 0 0" />
       <mass value="0.013" />
-      <inertia ixx="6.643e-06" ixy="2.707e-07" ixz="2.964e-07" iyy="6.767e-06" iyz="-1.896e-06" izz="9.487e-06" />
+      <inertia ixx="6.6465128e-06" ixy="2.5568042e-07" ixz="3.2328848e-07" iyy="6.7695161e-06" iyz="-1.8984579e-06" izz="9.4807837e-06" />
     </inertial>
   </link>
 
@@ -638,7 +639,7 @@
   <joint name="r_sho_roll" type="revolute">
     <parent link="r_sho_pitch_link" />
     <child link="r_sho_roll_link" />
-    <origin xyz="-0.004 -0.044 -0.028" rpy="0 0 0" />
+    <origin xyz="-9.86302e-08 -0.063500009 -0.02799998" rpy="0 0 0" />
     <axis xyz="1 0 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -646,7 +647,7 @@
 
   <link name="r_sho_roll_link">
     <visual>
-      <origin xyz="0.00463 0.00013 0.00108" rpy="1.55829 -0.03033 -1.58955" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_arm_roll_2.STL" />
       </geometry>
@@ -654,16 +655,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 9096-triangle mesh collision) -->
-      <origin xyz="0.0013 0.0032 -0.0557" rpy="0 0 0" />
+      <origin xyz="0.0032999982 -0.0032940356 -0.056824997" rpy="0 0 0" />
       <geometry>
-        <box size="0.0452 0.0451 0.1381" />
+        <box size="0.045100019 0.045100003 0.13765011" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0038 0.0002 -0.0555" rpy="0 0 0" />
+      <origin xyz="0.00015717216 -0.00015438669 -0.0565603" rpy="0 0 0" />
       <mass value="0.139" />
-      <inertia ixx="0.0003058" ixy="1.083e-08" ixz="-1.982e-06" iyy="0.0003048" iyz="1.038e-06" izz="2.553e-05" />
+      <inertia ixx="0.00030577324" ixy="-3.2666759e-09" ixz="-1.5298085e-06" iyy="0.00030484077" iyz="-1.5231109e-06" izz="2.5533335e-05" />
     </inertial>
   </link>
 
@@ -671,7 +672,7 @@
   <joint name="r_el" type="revolute">
     <parent link="r_sho_roll_link" />
     <child link="r_el_link" />
-    <origin xyz="-0.016 -0.013 -0.093" rpy="0 0 0" />
+    <origin xyz="-3.1330825e-07 5.9623578e-06 -0.11365" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -679,7 +680,7 @@
 
   <link name="r_el_link">
     <visual>
-      <origin xyz="0.00649 0.02899 0.00122" rpy="1.55829 -0.03033 -1.58955" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_arm_pitch_4.STL" />
       </geometry>
@@ -687,16 +688,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 6584-triangle mesh collision) -->
-      <origin xyz="0.0163 0.0296 -0.0566" rpy="0 0 0" />
+      <origin xyz="-0.010644621 -0.0007625079 -0.057647681" rpy="0 0 0" />
       <geometry>
-        <box size="0.0556 0.0490 0.1378" />
+        <box size="0.055300243 0.049025025 0.13729535" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0161 0.0284 -0.0600" rpy="0 0 0" />
+      <origin xyz="-0.010399176 0.0004229317 -0.061052065" rpy="0 0 0" />
       <mass value="0.085" />
-      <inertia ixx="4.039e-05" ixy="5.54e-07" ixz="4.029e-06" iyy="4.693e-05" iyz="5.252e-07" izz="3.099e-05" />
+      <inertia ixx="4.0287014e-05" ixy="5.2907593e-07" ixz="-4.1452396e-06" iyy="4.6933581e-05" iyz="-5.664503e-07" izz="3.1097434e-05" />
     </inertial>
   </link>
 
@@ -704,7 +705,7 @@
   <joint name="r_claw" type="revolute">
     <parent link="r_el_link" />
     <child link="r_claw_link" />
-    <origin xyz="0.0003 -0.036 0.005" rpy="0 0 0" />
+    <origin xyz="0.0050054524 0.00057498033 -0.063500019" rpy="0 0 0" />
     <axis xyz="1 0 0" />
     <limit effort="2.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -712,7 +713,7 @@
 
   <link name="r_claw_link">
     <visual>
-      <origin xyz="-0.02974 0.06476 0.00167" rpy="1.55829 -0.03033 -1.58955" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/right_claw.STL" />
       </geometry>
@@ -720,16 +721,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 2152-triangle mesh collision) -->
-      <origin xyz="-0.0234 0.0640 -0.0295" rpy="0 0 0" />
+      <origin xyz="-0.0069339792 0.00061082937 -0.031005501" rpy="0 0 0" />
       <geometry>
-        <box size="0.0497 0.0503 0.0843" />
+        <box size="0.050285053 0.050278325 0.083835075" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="-0.0310 0.0634 -0.0340" rpy="0 0 0" />
+      <origin xyz="0.00084465716 0.0013279044 -0.035664257" rpy="0 0 0" />
       <mass value="0.013" />
-      <inertia ixx="9.12e-06" ixy="4.763e-09" ixz="1.665e-06" iyy="6.543e-06" iyz="3.398e-07" izz="5.681e-06" />
+      <inertia ixx="9.0773092e-06" ixy="1.8164679e-09" ixz="-1.7074618e-06" iyy="6.5415988e-06" iyz="-3.441624e-07" izz="5.7248128e-06" />
     </inertial>
   </link>
 
@@ -739,7 +740,7 @@
   <joint name="head_pan" type="revolute">
     <parent link="body_link" />
     <child link="head_pan_link" />
-    <origin xyz="0.019 -0.001 0.185" rpy="0 0 0" />
+    <origin xyz="-0.003489 0.000432 0.159267" rpy="0 0 0" />
     <axis xyz="0 0 1" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -747,7 +748,7 @@
 
   <link name="head_pan_link">
     <visual>
-      <origin xyz="0.00009 0.00000 -0.00228" rpy="1.56536 -0.02799 1.55227" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/head_yaw.STL" />
       </geometry>
@@ -755,16 +756,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 5230-triangle mesh collision) -->
-      <origin xyz="0.0055 -0.0033 0.0392" rpy="0 0 0" />
+      <origin xyz="0.0056707602 -0.0032999844 0.041500005" rpy="0 0 0" />
       <geometry>
-        <box size="0.0508 0.0451 0.0422" />
+        <box size="0.050600098 0.045100002 0.042000096" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0070 -0.0003 0.0414" rpy="0 0 0" />
+      <origin xyz="0.007163485 -0.00032058446 0.043637381" rpy="0 0 0" />
       <mass value="0.085" />
-      <inertia ixx="1.685e-05" ixy="6.911e-07" ixz="-8.846e-07" iyy="2.163e-05" iyz="3.515e-08" izz="2.443e-05" />
+      <inertia ixx="1.6836294e-05" ixy="6.8577093e-07" ixz="-8.4313918e-07" iyy="2.163429e-05" iyz="2.9023511e-08" izz="2.4435084e-05" />
     </inertial>
   </link>
 
@@ -772,7 +773,7 @@
   <joint name="head_tilt" type="revolute">
     <parent link="head_pan_link" />
     <child link="head_tilt_link" />
-    <origin xyz="0.019 0.000 0.043" rpy="0 0 0" />
+    <origin xyz="0.018970761 1.5385597e-08 0.04469993" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
     <limit effort="6.0" velocity="7.0" lower="-3.14159" upper="3.14159" />
     <dynamics damping="0.1" friction="0.0" />
@@ -780,7 +781,7 @@
 
   <link name="head_tilt_link">
     <visual>
-      <origin xyz="-0.00005 0.00002 -0.00004" rpy="1.56461 -0.02838 1.54922" />
+      <origin xyz="0 0 0" rpy="1.5708 -0.028365 1.5533473" />
       <geometry>
         <mesh filename="package://yantra_description/meshes/yantravira/head_pitch.STL" />
       </geometry>
@@ -788,16 +789,16 @@
     </visual>
     <collision>
       <!-- simple box fitted to the mesh (replaces 18528-triangle mesh collision) -->
-      <origin xyz="0.0039 0.0000 0.0262" rpy="0 0 0" />
+      <origin xyz="0.0042660239 8.6806998e-09 0.02627314" rpy="0 0 0" />
       <geometry>
-        <box size="0.0662 0.0563 0.0784" />
+        <box size="0.066187032 0.056000026 0.078512457" />
       </geometry>
     </collision>
     <inertial>
       <!-- centre of mass and inertia computed from the (corrected) mesh, scaled to the original mass -->
-      <origin xyz="0.0032 0.0000 0.0401" rpy="0 0 0" />
+      <origin xyz="0.0035175178 -3.9244396e-07 0.040128797" rpy="0 0 0" />
       <mass value="0.215" />
-      <inertia ixx="0.0001433" ixy="-9.873e-08" ixz="-1.101e-05" iyy="0.0001203" iyz="4.922e-08" izz="0.0001306" />
+      <inertia ixx="0.00014317208" ixy="1.2509241e-09" ixz="-1.1091876e-05" iyy="0.00012031146" iyz="8.7216732e-10" izz="0.00013071176" />
     </inertial>
   </link>
 

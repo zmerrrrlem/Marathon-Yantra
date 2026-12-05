@@ -2,13 +2,22 @@ import os
 import shutil
 import subprocess
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, OpaqueFunction, TimerAction, DeclareLaunchArgument
+from launch.actions import (
+    IncludeLaunchDescription,
+    SetEnvironmentVariable,
+    OpaqueFunction,
+    TimerAction,
+    DeclareLaunchArgument,
+    RegisterEventHandler,
+)
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution, LaunchConfiguration
 from launch_ros.substitutions import FindPackageShare
 from launch_ros.actions import Node
 from launch.conditions import IfCondition
 from ament_index_python.packages import get_package_share_directory
+from moveit_configs_utils import MoveItConfigsBuilder
 from xacro import process_file
 
 def resolve_world(world):
@@ -202,6 +211,38 @@ def generate_launch_description():
 
     quintic_walk_params = gazebo_walking_params
 
+    # ======================== MOVEIT (SRDF ONLY) ========================
+    # quintic_walk needs the SRDF (/robot_description_semantic) and the
+    # robot_description_kinematics parameters, which it copies from the
+    # move_group parameter server in on_configure.  Do NOT let move_group
+    # publish /robot_description: gz_ros2_control would parse it and try to
+    # load the real DynamixelHardware plugin, which fails in simulation and
+    # takes the controller manager down with it.
+    moveit_config = (
+        MoveItConfigsBuilder("yantra", package_name="yantra_moveit_config")
+        .robot_description_semantic(file_path="config/yantra.srdf")
+        .trajectory_execution(file_path="config/moveit_controllers.yaml")
+        .robot_description_kinematics(file_path="config/kinematics.yaml")
+        .joint_limits(file_path="config/joint_limits.yaml")
+        .robot_description(file_path=robot_xacro_path, mappings={"sim_mode": "true"})
+        .planning_scene_monitor(
+            publish_robot_description=False,
+            publish_robot_description_semantic=True,
+        )
+        .planning_pipelines(pipelines=["ompl"])
+        .to_moveit_configs()
+    )
+    moveit_config.move_group_capabilities = {
+        "capabilities": "move_group/MoveGroupKinematicsService"
+    }
+
+    move_group = Node(
+        package="moveit_ros_move_group",
+        executable="move_group",
+        output="screen",
+        parameters=[moveit_config.to_dict(), {"use_sim_time": True}],
+    )
+
     robot_state_publisher = Node(
         namespace=namespace,
         package="robot_state_publisher",
@@ -239,10 +280,26 @@ def generate_launch_description():
     )
 
     # Gazebo hosts the controller manager via the gz_ros2_control URDF plugin.
-    # Give it time to come up before asking spawners to attach to it.
-    delayed_control_stack = TimerAction(
+    # Give it time to come up before asking spawners to attach to it.  Spawn
+    # the controllers strictly one after another: the spawner processes exit
+    # as soon as their controller is active, so each OnProcessExit starts the
+    # next one.  Running them in parallel let quintic_walk configure before
+    # joint_states/imu existed and produce "invalid state" noise.
+    delayed_controller_manager = TimerAction(
         period=10.0,
-        actions=[imu_broadcaster, joint_state_broadcaster, quintic_walk_controller],
+        actions=[joint_state_broadcaster],
+    )
+    spawn_imu_after_jsb = RegisterEventHandler(
+        OnProcessExit(
+            target_action=joint_state_broadcaster,
+            on_exit=[imu_broadcaster],
+        )
+    )
+    spawn_walk_after_imu = RegisterEventHandler(
+        OnProcessExit(
+            target_action=imu_broadcaster,
+            on_exit=[quintic_walk_controller],
+        )
     )
 
     # Launch heading controller (default: true)
@@ -322,9 +379,13 @@ def generate_launch_description():
         # Robot
         robot_state_publisher,
         spawn_robot,
+        move_group,
 
-        # Control stack (delayed until Gazebo's controller manager is ready)
-        delayed_control_stack,
+        # Control stack (delayed until Gazebo's controller manager is ready,
+        # then chained JSB -> IMU -> quintic_walk)
+        delayed_controller_manager,
+        spawn_imu_after_jsb,
+        spawn_walk_after_imu,
 
         # Heading control
         heading_launch,
