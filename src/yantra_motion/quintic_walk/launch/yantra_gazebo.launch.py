@@ -69,6 +69,39 @@ def launch_gazebo_control_in_terminal(context, *args, **kwargs):
         "gnome-terminal", "--", "python3", control_script_path, world_name
     ])
 
+def launch_dummy_vision(context, *args, **kwargs):
+    """Optionally launch dummy_arena_vision (and arena_navigator) for the selected world."""
+    use_dummy_vision = LaunchConfiguration('use_dummy_vision').perform(context).lower() == 'true'
+    use_arena_nav = LaunchConfiguration('use_arena_nav').perform(context).lower() == 'true'
+    use_mission = LaunchConfiguration('use_mission').perform(context).lower() == 'true'
+
+    if use_mission and use_arena_nav:
+        raise RuntimeError(
+            '[yantra_gazebo] use_mission:=true and use_arena_nav:=true cannot both be enabled '
+            '(both write /cmd_vel_raw and /heading/turn_deg).'
+        )
+
+    if not use_dummy_vision:
+        return []
+
+    world_arg, world_name = resolve_world(LaunchConfiguration('world').perform(context))
+    world_sdf = world_arg if os.path.isfile(world_arg) else ''
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(
+            get_package_share_directory('yantra_arena_vision'),
+            'launch',
+            'dummy_marathon.launch.py',
+        )),
+        launch_arguments={
+            'use_sim_time': 'true',
+            'world': world_name,
+            'world_sdf': world_sdf,
+            'with_navigator': 'true' if use_arena_nav else 'false',
+            'auto_start': LaunchConfiguration('arena_nav_auto_start'),
+        }.items(),
+    )]
+
+
 def generate_launch_description():
     # ======================== ENVIRONMENT SETUP ========================
     # Gazebo resolves package:// mesh URIs as model://<package>/..., so the
@@ -124,6 +157,30 @@ def generate_launch_description():
     use_mission_arg = DeclareLaunchArgument(
         "use_mission", default_value="false",
         description='Launch the mission sequencer (does not auto-start)'
+    )
+    use_dummy_vision_arg = DeclareLaunchArgument(
+        "use_dummy_vision", default_value="false",
+        description='Launch yantra_arena_vision dummy_arena_vision node'
+    )
+    use_arena_nav_arg = DeclareLaunchArgument(
+        "use_arena_nav", default_value="false",
+        description='Launch yantra_arena_vision arena_navigator node'
+    )
+    arena_nav_auto_start_arg = DeclareLaunchArgument(
+        "arena_nav_auto_start", default_value="false",
+        description='Auto-start arena_navigator immediately on launch'
+    )
+    spawn_x_arg = DeclareLaunchArgument(
+        "spawn_x", default_value="0.0",
+        description='Robot spawn X coordinate in Gazebo world'
+    )
+    spawn_y_arg = DeclareLaunchArgument(
+        "spawn_y", default_value="0.0",
+        description='Robot spawn Y coordinate in Gazebo world'
+    )
+    spawn_yaw_arg = DeclareLaunchArgument(
+        "spawn_yaw", default_value="0.0",
+        description='Robot spawn yaw (rad) in Gazebo world'
     )
     mode = LaunchConfiguration('mode')
     mode_arg = DeclareLaunchArgument(
@@ -197,7 +254,10 @@ def generate_launch_description():
         arguments=[
             '-topic', [namespace, '/robot_description'],
             '-name', 'yantra',
+            '-x', LaunchConfiguration('spawn_x'),
+            '-y', LaunchConfiguration('spawn_y'),
             '-z', '0.275',
+            '-Y', LaunchConfiguration('spawn_yaw'),
             '-allow_renaming', 'true',
         ],
         parameters=[{'use_sim_time': True}],
@@ -317,7 +377,10 @@ def generate_launch_description():
     safety_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(
             get_package_share_directory('yantra_safety'), 'launch', 'fall_detector.launch.py')),
-        launch_arguments={'use_sim_time': 'true'}.items(),
+        launch_arguments={
+            'use_sim_time': 'true',
+            'mode': LaunchConfiguration('mode'),
+        }.items(),
         condition=IfCondition(LaunchConfiguration('use_safety')),
     )
 
@@ -365,6 +428,12 @@ def generate_launch_description():
         use_odometry_fuser_arg,
         use_reset_service_arg,
         use_mission_arg,
+        use_dummy_vision_arg,
+        use_arena_nav_arg,
+        arena_nav_auto_start_arg,
+        spawn_x_arg,
+        spawn_y_arg,
+        spawn_yaw_arg,
         mode_arg,
         mission_file_arg,
         world_arg,
@@ -396,6 +465,7 @@ def generate_launch_description():
         distance_launch,
         reset_launch,
         mission_launch,
+        OpaqueFunction(function=launch_dummy_vision),
 
         # Launch gazebo.control.py in a new terminal when a display is available
         OpaqueFunction(function=launch_gazebo_control_in_terminal),

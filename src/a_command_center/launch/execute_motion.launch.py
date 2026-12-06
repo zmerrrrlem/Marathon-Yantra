@@ -7,7 +7,7 @@ from launch.actions import (
 )
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -32,6 +32,19 @@ def generate_launch_description():
     use_heading_arg = DeclareLaunchArgument(
         'use_heading', default_value='true',
         description='Start yantra_heading (heading hold + turns). Teleop/mission then publish /cmd_vel_raw')
+    use_safety_arg = DeclareLaunchArgument(
+        'use_safety', default_value='true',
+        description='Start yantra_safety fall_detector + recovery_manager')
+    use_odometry_fuser_arg = DeclareLaunchArgument(
+        'use_odometry_fuser', default_value='true',
+        description='Start robot_localization EKF and distance_tracker')
+    use_mission_arg = DeclareLaunchArgument(
+        'use_mission', default_value='false',
+        description='Start yantra_mission sequencer (off by default)')
+    auto_getup_arg = DeclareLaunchArgument(
+        'auto_getup',
+        default_value=PythonExpression(["'false' if '", mode, "' == 'sprint' else 'true'"]),
+        description='Enable automatic get-up recovery (off in sprint, on in marathon)')
 
     ros2_controller_param = PathJoinSubstitution(
         [
@@ -125,6 +138,44 @@ def generate_launch_description():
         period=10.0,  # Wait 10 seconds before launching controller
         actions=[quintic_walk_launch, heading_launch]
     )
+
+    # Real-robot safety (fall_detector + recovery_manager), odometry fusion, and mission
+    safety_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('yantra_safety'), 'launch', 'fall_detector.launch.py'])
+        ),
+        launch_arguments={
+            'use_sim_time': 'false',
+            'mode': mode,
+            'auto_getup': LaunchConfiguration('auto_getup'),
+        }.items(),
+        condition=IfCondition(LaunchConfiguration('use_safety')),
+    )
+    ekf_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('yantra_odometry_fuser'), 'launch', 'ekf.launch.py'])
+        ),
+        launch_arguments={'use_sim_time': 'false'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_odometry_fuser')),
+    )
+    distance_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('yantra_odometry_fuser'), 'launch', 'distance_tracker.launch.py'])
+        ),
+        launch_arguments={'use_sim_time': 'false'}.items(),
+        condition=IfCondition(LaunchConfiguration('use_odometry_fuser')),
+    )
+    mission_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('yantra_mission'), 'launch', 'mission_node.launch.py'])
+        ),
+        launch_arguments={
+            'use_sim_time': 'false',
+            'mode': mode,
+            'use_heading': LaunchConfiguration('use_heading'),
+        }.items(),
+        condition=IfCondition(LaunchConfiguration('use_mission')),
+    )
     
     
     has_display = bool(os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
@@ -148,12 +199,20 @@ def generate_launch_description():
             stm32_port_arg,
             stm32_baudrate_arg,
             use_heading_arg,
+            use_safety_arg,
+            use_odometry_fuser_arg,
+            use_mission_arg,
+            auto_getup_arg,
             *optional_actions,
             param_manager_launch,
             microcontroller_hardware_node,
             move_group_launch,
             control_node,
             delayed_quintic_walk_launch,
+            safety_launch,
+            ekf_launch,
+            distance_launch,
+            mission_launch,
             # head_controller_launch,
         ])
     ])

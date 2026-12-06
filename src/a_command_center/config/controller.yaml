@@ -1,6 +1,6 @@
 /**/controller_manager:
   ros__parameters:
-    update_rate: 75  # Hz
+    update_rate: 125  # Hz (matches 8 ms control_cycle in yantra.robot and rw_rate=125)
     # namespace: altair01
     use_sim_time: false
 

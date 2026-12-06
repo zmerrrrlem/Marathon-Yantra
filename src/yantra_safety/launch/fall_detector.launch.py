@@ -1,9 +1,10 @@
-"""Launch file for the fall detector node."""
+"""Launch file for fall detection and autonomous get-up recovery nodes."""
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -73,6 +74,12 @@ def generate_launch_description():
         description='Use simulation (clock) time'
     )
 
+    auto_getup_arg = DeclareLaunchArgument(
+        'auto_getup',
+        default_value=mode_default('false', 'true'),
+        description='Automatically transition FALLEN -> GETTING_UP (off in sprint, on in marathon)'
+    )
+
     return LaunchDescription([
         mode_arg,
         imu_topic_arg,
@@ -84,6 +91,7 @@ def generate_launch_description():
         recover_time_arg,
         enabled_arg,
         use_sim_time_arg,
+        auto_getup_arg,
 
         Node(
             package='yantra_safety',
@@ -99,7 +107,18 @@ def generate_launch_description():
                 'confirm_time': LaunchConfiguration('confirm_time'),
                 'recover_time': LaunchConfiguration('recover_time'),
                 'enabled': LaunchConfiguration('enabled'),
-                'use_sim_time': LaunchConfiguration('use_sim_time'),
+                'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
+            }],
+        ),
+
+        Node(
+            package='yantra_safety',
+            executable='recovery_manager',
+            name='recovery_manager',
+            output='screen',
+            parameters=[{
+                'auto_getup': ParameterValue(LaunchConfiguration('auto_getup'), value_type=bool),
+                'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
             }],
         ),
     ])

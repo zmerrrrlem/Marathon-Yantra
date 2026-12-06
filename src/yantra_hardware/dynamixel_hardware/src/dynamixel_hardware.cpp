@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <limits>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
@@ -21,12 +24,17 @@ namespace yantra_hardware
   constexpr const char* kPresentVelocityItem = "Present_Velocity";
   constexpr const char* const kExtraJointParameters[] = {
     "Drive_Mode",
+    "Position_P_Gain",
+    "Position_I_Gain",
+    "Position_D_Gain",
+    "Profile_Velocity",
+    "Profile_Acceleration",
   };
-  // "Profile_Velocity",
-  // "Profile_Acceleration",
-  // "Position_P_Gain",
-  // "Position_I_Gain",
-  // "Position_D_Gain"
+
+  bool DynamixelHardware::parse_bool_param(const std::string& val)
+  {
+    return val == "true" || val == "True" || val == "1";
+  }
 
 
   DynamixelHardware::DynamixelHardware()
@@ -63,10 +71,20 @@ namespace yantra_hardware
       joints_[i].command.position = std::numeric_limits<double>::quiet_NaN();
       joints_[i].prev_command.position = joints_[i].command.position;
       target_positions_[i] = 0.0;
+      temperatures_[i] = 25.0f;
+      voltages_[i] = 12.0f;
+      hw_errors_[i] = 0;
     }
 
+    diag_pub_ = this->create_publisher<diagnostic_msgs::msg::DiagnosticArray>("/diagnostics", 10);
+    max_temp_pub_ = this->create_publisher<std_msgs::msg::Float32>("/hardware/max_servo_temp_c", 10);
+    min_voltage_pub_ = this->create_publisher<std_msgs::msg::Float32>("/hardware/min_voltage_v", 10);
+    error_count_pub_ = this->create_publisher<std_msgs::msg::Int32>("/hardware/error_count", 10);
+    robot_state_pub_ = this->create_publisher<yantra_msgs::msg::RobotControlState>("/robot_state", 10);
+
     // IF tuning_mode ENABLED
-    if (info_.hardware_parameters["tuning_mode"] == "True") {
+    auto tuning_it = info_.hardware_parameters.find("tuning_mode");
+    if (tuning_it != info_.hardware_parameters.end() && parse_bool_param(tuning_it->second)) {
       std::cout << "################ TUNING MODE ENABLED ################" << std::endl;
       tuning_mode_ = true;
       using namespace std::placeholders;
@@ -88,9 +106,8 @@ namespace yantra_hardware
         std::bind(&DynamixelHardware::set_init_pose_srv_callback, this, _1, _2));
     }
     // IF sim_mode ENABLED
-    if (
-      info_.hardware_parameters.find("sim_mode") != info_.hardware_parameters.end() &&
-      info_.hardware_parameters.at("sim_mode") == "True")
+    auto sim_it = info_.hardware_parameters.find("sim_mode");
+    if (sim_it != info_.hardware_parameters.end() && parse_bool_param(sim_it->second))
     {
       sim_mode_ = true;
       RCLCPP_INFO(rclcpp::get_logger(kDynamixelHardware), "dummy mode");
@@ -233,10 +250,20 @@ namespace yantra_hardware
         joints_[i].state.velocity = 0.0;
       }
     }
-    while (sync_read_error_flag_ == true) {
-      read(rclcpp::Time{}, rclcpp::Duration(0, 0));
+    if (!sim_mode_) {
+      constexpr int kMaxSyncReadAttempts = 50;
+      for (int attempt = 0; attempt < kMaxSyncReadAttempts && sync_read_error_flag_; ++attempt) {
+        read(rclcpp::Time{}, rclcpp::Duration(0, 0));
+        if (sync_read_error_flag_) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+      }
+      if (sync_read_error_flag_) {
+        RCLCPP_FATAL(logger_, "Failed initial Dynamixel syncRead after 50 attempts; aborting activation");
+        return CallbackReturn::ERROR;
+      }
+      enable_torque(true); // enable after getting correct reading
     }
-    enable_torque(true); // enable after getting correct reading
     reset_command();
     set_init_position();  // Now this will set target positions, not command positions
     init_position_ = true;
@@ -251,6 +278,9 @@ namespace yantra_hardware
     const rclcpp_lifecycle::State& /* previous_state */)
   {
     RCLCPP_DEBUG(rclcpp::get_logger(kDynamixelHardware), "stop");
+    if (!sim_mode_ && torque_enabled_) {
+      enable_torque(false);
+    }
     return CallbackReturn::SUCCESS;
   }
 
@@ -268,6 +298,7 @@ namespace yantra_hardware
     rclcpp::spin_some(this->get_node_base_interface());
 
     if (sim_mode_) {
+      poll_and_publish_diagnostics();
       return return_type::OK;
     }
 
@@ -305,7 +336,122 @@ namespace yantra_hardware
       joints_[i].state.velocity = dynamixel_workbench_.convertValue2Velocity(joint_ids_[i], velocities[i]);
     }
 
+    poll_and_publish_diagnostics();
     return return_type::OK;
+  }
+
+  void DynamixelHardware::poll_and_publish_diagnostics()
+  {
+    if (joint_count_ == 0) {
+      return;
+    }
+
+    if (!sim_mode_) {
+      // Poll one servo every 5 control ticks to keep bus latency low (~1 Hz full 22-servo sweep).
+      if ((diag_tick_++ % 5) == 0) {
+        const size_t idx = diag_joint_idx_ % joint_count_;
+        const uint8_t id = joint_ids_[idx];
+        const char* log = nullptr;
+        int32_t temp_raw = 0;
+        int32_t volt_raw = 0;
+        int32_t err_raw = 0;
+        if (dynamixel_workbench_.itemRead(id, "Present_Temperature", &temp_raw, &log)) {
+          temperatures_[idx] = static_cast<float>(temp_raw);
+        }
+        if (dynamixel_workbench_.itemRead(id, "Present_Input_Voltage", &volt_raw, &log)) {
+          voltages_[idx] = static_cast<float>(volt_raw) * 0.1f;
+        }
+        if (dynamixel_workbench_.itemRead(id, "Hardware_Error_Status", &err_raw, &log)) {
+          hw_errors_[idx] = static_cast<uint8_t>(err_raw & 0xFF);
+        }
+        diag_joint_idx_ = (idx + 1) % joint_count_;
+      }
+    }
+
+    if ((++diag_pub_tick_ % 100) != 0) {
+      return;
+    }
+
+    float max_temp_c = temperatures_[0];
+    float min_voltage_v = voltages_[0];
+    int32_t error_count = 0;
+    bool critical_fault = false;
+    // Protocol 2.0 Hardware Error Status bits: 0x01 input voltage, 0x04 overheating,
+    // 0x10 electrical shock, 0x20 overload.
+    constexpr uint8_t kCriticalErrorMask = 0x01 | 0x04 | 0x10 | 0x20;
+    for (size_t i = 0; i < joint_count_; ++i) {
+      max_temp_c = std::max(max_temp_c, temperatures_[i]);
+      min_voltage_v = std::min(min_voltage_v, voltages_[i]);
+      if (hw_errors_[i] != 0) {
+        ++error_count;
+      }
+      if ((hw_errors_[i] & kCriticalErrorMask) != 0) {
+        critical_fault = true;
+      }
+    }
+
+    if (max_temp_pub_) {
+      std_msgs::msg::Float32 msg;
+      msg.data = max_temp_c;
+      max_temp_pub_->publish(msg);
+    }
+    if (min_voltage_pub_) {
+      std_msgs::msg::Float32 msg;
+      msg.data = min_voltage_v;
+      min_voltage_pub_->publish(msg);
+    }
+    if (error_count_pub_) {
+      std_msgs::msg::Int32 msg;
+      msg.data = error_count;
+      error_count_pub_->publish(msg);
+    }
+
+    if (critical_fault && !hw_fault_published_) {
+      hw_fault_published_ = true;
+      RCLCPP_ERROR(logger_,
+        "Critical Dynamixel hardware fault detected (max_temp=%.1f C, min_v=%.1f V, errors=%d)",
+        max_temp_c, min_voltage_v, error_count);
+      if (robot_state_pub_) {
+        yantra_msgs::msg::RobotControlState st;
+        st.state = yantra_msgs::msg::RobotControlState::HARDWARE_PROBLEM;
+        robot_state_pub_->publish(st);
+      }
+    } else if (!critical_fault) {
+      hw_fault_published_ = false;
+    }
+
+    if (diag_pub_) {
+      diagnostic_msgs::msg::DiagnosticArray arr;
+      arr.header.stamp = this->rclcpp::Node::get_clock()->now();
+      diagnostic_msgs::msg::DiagnosticStatus status;
+      status.name = "dynamixel_hardware_bus";
+      auto port_it = info_.hardware_parameters.find("portname");
+      status.hardware_id = sim_mode_
+        ? "sim_mode"
+        : (port_it != info_.hardware_parameters.end() ? port_it->second : "unknown");
+      if (critical_fault || max_temp_c >= 70.0f) {
+        status.level = diagnostic_msgs::msg::DiagnosticStatus::ERROR;
+        status.message = critical_fault ? "Hardware error bit asserted" : "Servo overheating";
+      } else if (max_temp_c >= 60.0f || min_voltage_v < 10.8f || error_count > 0) {
+        status.level = diagnostic_msgs::msg::DiagnosticStatus::WARN;
+        status.message = "Thermal/voltage/status warning";
+      } else {
+        status.level = diagnostic_msgs::msg::DiagnosticStatus::OK;
+        status.message = "All servos nominal";
+      }
+      auto add_kv = [&](const std::string& k, const std::string& v) {
+        diagnostic_msgs::msg::KeyValue kv;
+        kv.key = k;
+        kv.value = v;
+        status.values.push_back(kv);
+      };
+      add_kv("max_temp_c", std::to_string(max_temp_c));
+      add_kv("min_voltage_v", std::to_string(min_voltage_v));
+      add_kv("error_count", std::to_string(error_count));
+      add_kv("joint_count", std::to_string(joint_count_));
+      arr.status.push_back(status);
+      diag_pub_->publish(arr);
+    }
   }
 
   return_type DynamixelHardware::write(
@@ -524,7 +670,8 @@ namespace yantra_hardware
 
   CallbackReturn DynamixelHardware::set_joint_offset() {
     for (size_t i = 0; i < joint_count_; ++i) {
-      joint_offset_[i] = std::stod(info_.joints[i].parameters.at("offset"));
+      auto it = info_.joints[i].parameters.find("offset");
+      joint_offset_[i] = (it != info_.joints[i].parameters.end()) ? std::stod(it->second) : 0.0;
     }
     return CallbackReturn::SUCCESS;
   }

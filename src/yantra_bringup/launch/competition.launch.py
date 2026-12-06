@@ -11,16 +11,22 @@ def launch_setup(context, *args, **kwargs):
     mode = LaunchConfiguration('mode').perform(context).lower()
     video_device = LaunchConfiguration('video_device').perform(context)
     with_motion = LaunchConfiguration('with_motion').perform(context).lower() == 'true'
+    use_safety = LaunchConfiguration('use_safety').perform(context)
+    use_mission = LaunchConfiguration('use_mission').perform(context)
+    model_path = LaunchConfiguration('model_path').perform(context)
 
     deeplearning_dir = get_package_share_directory('yantra_vision_deeplearning')
 
-    default_model = os.path.join(deeplearning_dir, 'models', 'FL3_openvino_int8')
-    if not os.path.exists(default_model):
-        default_model = os.path.expanduser('~/altair_ws_fix/models/FL3_openvino_int8')
+    if not model_path:
+        model_path = os.path.join(deeplearning_dir, 'models', 'FL3_openvino_int8')
 
     actions = [
         LogInfo(msg=f"=== Launching Yantra Competition: [{mode.upper()}] ===")
     ]
+    if mode in ['penalty_kick', 'penalty', 'united_soccer', 'soccer'] and not os.path.exists(model_path):
+        actions.append(LogInfo(
+            msg=f"[WARN] Vision model_path not found at '{model_path}'. Pass model_path:=... if using OpenVINO inference."
+        ))
 
     # Select vision launch based on mode (delegated to yantra_vision_deeplearning)
     if mode in ['penalty_kick', 'penalty']:
@@ -30,7 +36,7 @@ def launch_setup(context, *args, **kwargs):
                 PythonLaunchDescriptionSource(vision_launch),
                 launch_arguments={
                     'video_device': video_device,
-                    'model_path': default_model,
+                    'model_path': model_path,
                 }.items()
             )
         )
@@ -41,7 +47,7 @@ def launch_setup(context, *args, **kwargs):
                 PythonLaunchDescriptionSource(vision_launch),
                 launch_arguments={
                     'video_device': video_device,
-                    'model_path': default_model,
+                    'model_path': model_path,
                 }.items()
             )
         )
@@ -77,7 +83,11 @@ def launch_setup(context, *args, **kwargs):
             actions.append(
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(motion_launch),
-                    launch_arguments={'mode': walking_mode}.items(),
+                    launch_arguments={
+                        'mode': walking_mode,
+                        'use_safety': use_safety,
+                        'use_mission': use_mission,
+                    }.items(),
                 )
             )
 
@@ -100,6 +110,21 @@ def generate_launch_description():
             'with_motion',
             default_value='false',
             description='Whether to also launch motion controllers (execute_motion)'
+        ),
+        DeclareLaunchArgument(
+            'use_safety',
+            default_value='true',
+            description='Enable fall_detector and recovery_manager when with_motion:=true'
+        ),
+        DeclareLaunchArgument(
+            'use_mission',
+            default_value='false',
+            description='Enable autonomous mission_node when with_motion:=true'
+        ),
+        DeclareLaunchArgument(
+            'model_path',
+            default_value='',
+            description='Override path to OpenVINO vision model directory'
         ),
         OpaqueFunction(function=launch_setup)
     ])

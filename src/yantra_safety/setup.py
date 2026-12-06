@@ -26,6 +26,7 @@ setup(
     entry_points={
         'console_scripts': [
             'fall_detector = yantra_safety.fall_detector:main',
+            'recovery_manager = yantra_safety.recovery_manager:main',
         ],
     },
 )

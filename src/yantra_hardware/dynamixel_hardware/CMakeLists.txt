@@ -17,8 +17,10 @@ set(THIS_PACKAGE_INCLUDE_DEPENDS
   realtime_tools
   std_msgs
   sensor_msgs
+  diagnostic_msgs
   dynamixel_workbench_toolbox
   dynamixel_msgs
+  yantra_msgs
   std_srvs
 )
 

@@ -217,3 +217,113 @@ def test_walk_backward_completes_in_tick():
     node._tick()
 
     assert completed == [True]
+
+
+# --- ThermalGuard + safety + mode YAML tests ---
+from std_msgs.msg import Float32, Int32  # noqa: E402
+from yantra_msgs.msg import RobotControlState  # noqa: E402
+from yantra_mission.thermal_guard import (  # noqa: E402
+    THERMAL_NORMAL, THERMAL_PAUSED, THERMAL_SLOW, THERMAL_WARN, ThermalGuard, ThermalParams,
+)
+
+MARATHON_FILE = os.path.join(
+    REPO_ROOT, 'src', 'yantra_mission', 'config', 'modes', 'mission_marathon.yaml')
+SPRINT_FILE = os.path.join(
+    REPO_ROOT, 'src', 'yantra_mission', 'config', 'modes', 'mission_sprint.yaml')
+
+
+def test_thermal_guard_disabled_passthrough():
+    g = ThermalGuard(ThermalParams(enabled=False, warn_c=60.0, slow_c=65.0, pause_c=70.0))
+    changed, state, scale, should_pause = g.update(85.0)
+    assert not changed
+    assert state == THERMAL_NORMAL
+    assert scale == 1.0
+    assert not should_pause
+
+
+def test_thermal_guard_hysteresis():
+    g = ThermalGuard(ThermalParams(enabled=True, warn_c=60.0, slow_c=65.0, pause_c=70.0, resume_c=58.0, slow_factor=0.6))
+    assert g.update(50.0) == (False, THERMAL_NORMAL, 1.0, False)
+    assert g.update(61.0) == (True, THERMAL_WARN, 1.0, False)
+    assert g.update(66.0) == (True, THERMAL_SLOW, 0.6, False)
+    # Slow hysteresis stays SLOW above resume_c even if below slow_c
+    assert g.update(61.0) == (False, THERMAL_SLOW, 0.6, False)
+    assert g.update(71.0) == (True, THERMAL_PAUSED, 0.0, True)
+    # Must stay PAUSED until temp <= resume_c (58.0)
+    assert g.update(64.0) == (False, THERMAL_PAUSED, 0.0, True)
+    assert g.update(59.0) == (False, THERMAL_PAUSED, 0.0, True)
+    assert g.update(58.0) == (True, THERMAL_NORMAL, 1.0, False)
+
+
+def test_mode_yamls_populate_thermal_brake_and_resume():
+    _init_ros()
+    node = _bare_walk_node()
+    node.mode = 'marathon'
+    node.thermal_guard = ThermalGuard(ThermalParams())
+    node.resume_after_fall = True
+    node.default_finish_brake_distance = 0.0
+
+    steps_m = MissionNode._load_mission(node, MARATHON_FILE)
+    assert len(steps_m) >= 3
+    assert node.thermal_guard.p.enabled is True
+    assert node.thermal_guard.p.slow_factor == 0.6
+    assert node.resume_after_fall is True
+
+    steps_s = MissionNode._load_mission(node, SPRINT_FILE)
+    assert len(steps_s) >= 2
+    assert node.thermal_guard.p.enabled is False
+    assert node.resume_after_fall is False
+    assert abs(node.default_finish_brake_distance - 0.3) < 1e-6
+
+
+def test_cmd_timer_scales_speed_and_applies_default_finish_brake():
+    node = _bare_walk_node('walk', {'distance': 3.0, 'speed': 0.20})
+    node.thermal_guard = ThermalGuard(ThermalParams(enabled=True, slow_c=65.0, slow_factor=0.6))
+    node.thermal_guard.update(66.0)
+    node.default_finish_brake_distance = 0.5
+    node.step_odom_start = 0.0
+    node.odom_distance = 2.75  # 0.25 m remaining -> brake factor = 0.5
+    published = []
+    node._publish_cmd = lambda vx, vy, wz, stop=False: published.append((vx, vy, wz, stop))
+
+    node._cmd_timer()
+
+    assert len(published) == 1
+    assert abs(published[0][0] - (0.20 * 0.6 * 0.5)) < 1e-6
+
+
+def test_mission_aborts_on_hardware_problem_and_error_count():
+    aborts = []
+    node = _bare_walk_node()
+    node.mode = 'marathon'
+    node.fall_pause_enabled = True
+    node.fall_paused = False
+    node.thermal_paused = False
+    node.resume_after_fall = True
+    node._abort_mission = lambda r: aborts.append(r)
+
+    node._robot_state_cb(RobotControlState(state=RobotControlState.HARDWARE_PROBLEM))
+    node._hw_error_cb(Int32(data=2))
+
+    assert len(aborts) == 2
+    assert 'hardware' in aborts[0].lower()
+    assert 'hardware' in aborts[1].lower()
+
+
+def test_thermal_pause_and_cooldown_resume():
+    node = _bare_walk_node()
+    node.mode = 'marathon'
+    node.fall_paused = False
+    node.thermal_paused = False
+    node.resume_after_fall = True
+    node.resume_settle_s = 1.0
+    node.resume_at = None
+    node.thermal_guard = ThermalGuard(ThermalParams(enabled=True, warn_c=60.0, slow_c=65.0, pause_c=70.0, resume_c=58.0))
+
+    node._thermal_cb(Float32(data=71.0))
+    assert node.paused is True
+    assert node.thermal_paused is True
+
+    node._thermal_cb(Float32(data=57.0))
+    assert node.thermal_paused is False
+    assert node.resume_at == 101.0

@@ -43,9 +43,10 @@ import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Bool, Float64, Int32, String
+from std_msgs.msg import Bool, Float32, Float64, Int32, String
 
 from yantra_msgs.msg import RobotControlState
+from yantra_mission.thermal_guard import ThermalGuard, ThermalParams
 
 # Heading controller states (yantra_heading/core.py)
 HEADING_PASSTHROUGH = 0
@@ -104,6 +105,12 @@ class MissionNode(Node):
         if not self.mission_file:
             self.mission_file = self._default_mission_file()
 
+        self.thermal_guard = ThermalGuard(ThermalParams())
+        self.resume_after_fall = (self.mode == 'marathon')
+        self.default_finish_brake_distance = 0.0
+        self.fall_paused = False
+        self.thermal_paused = False
+
         self.steps = self._load_mission(self.mission_file)
 
         # --- State ---
@@ -152,6 +159,10 @@ class MissionNode(Node):
             Int32, '/heading/state', self._heading_cb, 10)
         self.create_subscription(
             String, '/mission/start', self._command_cb, 10)
+        self.create_subscription(
+            Float32, '/hardware/max_servo_temp_c', self._thermal_cb, 10)
+        self.create_subscription(
+            Int32, '/hardware/error_count', self._hw_error_cb, 10)
 
         # --- Timers ---
         self.create_timer(1.0 / cmd_rate, self._cmd_timer)
@@ -180,13 +191,31 @@ class MissionNode(Node):
         try:
             with open(path, 'r') as f:
                 data = yaml.safe_load(f) or {}
+            params = (data.get('mission_node') or {}).get('ros__parameters') or {}
             raw_steps = data.get('mission')
             if raw_steps is None:
                 # Mode files wrap the mission in the node's ROS parameter block.
-                params = (data.get('mission_node') or {}).get('ros__parameters') or {}
                 raw_steps = params.get('mission', [])
                 if isinstance(raw_steps, str):
                     raw_steps = yaml.safe_load(raw_steps) or []
+
+            # Mode-level safety/control options (safe fallbacks when absent)
+            raf = params.get('resume_after_fall', data.get('resume_after_fall'))
+            if raf is not None:
+                self.resume_after_fall = bool(raf)
+            fbd = params.get('finish_brake_distance', data.get('finish_brake_distance'))
+            if fbd is not None:
+                self.default_finish_brake_distance = max(0.0, float(fbd))
+            th = params.get('thermal', data.get('thermal'))
+            if isinstance(th, dict):
+                self.thermal_guard = ThermalGuard(ThermalParams(
+                    enabled=bool(th.get('enabled', False)),
+                    warn_c=float(th.get('warn_c', 60.0)),
+                    slow_c=float(th.get('slow_c', 65.0)),
+                    pause_c=float(th.get('pause_c', 70.0)),
+                    resume_c=float(th.get('resume_c', 58.0)),
+                    slow_factor=float(th.get('slow_factor', 0.6)),
+                ))
             if not isinstance(raw_steps, list):
                 self.get_logger().warn('mission file has no mission list: %s' % path)
                 raw_steps = []
@@ -211,28 +240,63 @@ class MissionNode(Node):
 
     def _robot_state_cb(self, msg):
         self.robot_state = msg.state
+        if msg.state == RobotControlState.HARDWARE_PROBLEM:
+            if self.mission_state == MISSION_RUNNING:
+                self._abort_mission('hardware problem detected on /robot_state')
+            return
         if not self.fall_pause_enabled:
             return
         if self.mission_state != MISSION_RUNNING:
             return
+        resume_allowed = getattr(self, 'resume_after_fall', self.mode == 'marathon')
         if msg.state in UNSAFE_ROBOT_STATES:
-            if self.mode == 'marathon':
+            if resume_allowed:
+                self.fall_paused = True
                 if not self.paused:
                     self.get_logger().warn(
                         'robot state %d: pausing mission' % msg.state)
                     self._pause()
-            elif self.mode == 'sprint':
-                # Sprint: stop and stay stopped, do not pause mission
+            else:
+                # Sprint (or resume_after_fall=false): stop and stay stopped, do not resume
                 self.get_logger().warn(
-                    'robot state %d: sprint fall - stopping and staying stopped' % msg.state)
-                self._publish_cmd(0.0, 0.0, 0.0, stop=True)
+                    'robot state %d: stop on fall (resume_after_fall=False)' % msg.state)
                 self._abort_mission('fall detected - sprint mode: stop and stay stopped')
-        elif msg.state == RobotControlState.CONTROLLABLE and self.paused:
-            if self.mode == 'marathon':
+        elif msg.state == RobotControlState.CONTROLLABLE and getattr(self, 'fall_paused', False):
+            self.fall_paused = False
+            if resume_allowed and not getattr(self, 'thermal_paused', False) and self.paused:
                 self.resume_at = self._now() + self.resume_settle_s
                 self.get_logger().info(
                     'robot controllable: resuming in %.1f s' % self.resume_settle_s)
-            # Sprint: do not resume automatically
+
+    def _thermal_cb(self, msg):
+        guard = getattr(self, 'thermal_guard', None)
+        if guard is None:
+            return
+        changed, new_state, scale, should_pause = guard.update(msg.data)
+        if changed:
+            self.get_logger().warn(
+                'thermal state -> %s (max_temp=%.1f C, speed_scale=%.2f)'
+                % (new_state, msg.data, scale))
+        if self.mission_state != MISSION_RUNNING:
+            return
+        if should_pause:
+            self.thermal_paused = True
+            self.resume_at = None
+            if not self.paused:
+                self.get_logger().warn(
+                    'thermal pause at %.1f C: pausing mission' % msg.data)
+                self._pause()
+        elif getattr(self, 'thermal_paused', False):
+            self.thermal_paused = False
+            if not getattr(self, 'fall_paused', False) and self.paused:
+                self.resume_at = self._now() + self.resume_settle_s
+                self.get_logger().info(
+                    'thermal cooled to %.1f C: resuming in %.1f s'
+                    % (msg.data, self.resume_settle_s))
+
+    def _hw_error_cb(self, msg):
+        if msg.data > 0 and self.mission_state == MISSION_RUNNING:
+            self._abort_mission('hardware error count=%d' % msg.data)
 
     def _odom_cb(self, msg):
         # Walk odometry follows the trunk, which sways sideways every step. Summing every
@@ -276,6 +340,8 @@ class MissionNode(Node):
         elif command in ('resume', 'continue'):
             if self.mission_state == MISSION_RUNNING and self.paused:
                 self.paused = False
+                self.fall_paused = False
+                self.thermal_paused = False
                 self._restart_current_step()
         elif command == 'stop':
             self._abort_mission('user requested stop')
@@ -292,6 +358,8 @@ class MissionNode(Node):
 
     def start_mission(self):
         self.paused = False
+        self.fall_paused = False
+        self.thermal_paused = False
         self.resume_at = None
         self.step_index = -1
         self.step = None
@@ -444,15 +512,19 @@ class MissionNode(Node):
         if self.mission_state != MISSION_RUNNING:
             return
         if self.paused:
-            self._publish_cmd(0.0, 0.0, 0.0)
+            self._publish_cmd(0.0, 0.0, 0.0, stop=True)
             return
         if self.step_kind in ('walk', 'walk_backward'):
             direction = -1.0 if self.step_kind == 'walk_backward' else 1.0
             speed = float(self.step.get('speed', 0.03))
+            guard = getattr(self, 'thermal_guard', None)
+            if guard is not None:
+                speed *= guard.speed_scale
             distance_goal = float(self.step.get('distance', 0.0))
             if distance_goal > 0.0:
                 progress = self._walk_progress()
-                brake_dist = float(self.step.get('finish_brake_distance', 0.0))
+                default_brake = getattr(self, 'default_finish_brake_distance', 0.0)
+                brake_dist = float(self.step.get('finish_brake_distance', default_brake))
                 if brake_dist > 0.0 and (distance_goal - progress) <= brake_dist:
                     # proportional brake: speed goes from 1.0 to 0.0 over brake_dist metres
                     brake_factor = max(0.0, min(1.0, (distance_goal - progress) / brake_dist))

@@ -39,7 +39,7 @@
       # yantra_odometry_fuser publishes no TF (publish_tf: false).
       publish_odom_tf: true
       arm_swing_enabled: true
-      engine_freq: 200.0
+      engine_freq: 125.0
       ik:
         reset: true
         timeout: 0.01
@@ -118,6 +118,6 @@
     robot_name: yantra
     start_type_description_service: true
     thread_priority: 50
-    update_rate: 75
+    update_rate: 125
     use_sim_time: false
 

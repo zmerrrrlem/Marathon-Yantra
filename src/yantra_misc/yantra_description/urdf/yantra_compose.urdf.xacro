@@ -119,7 +119,7 @@
   <!-- ros2_control -->
   <xacro:include filename="$(find yantra_description)/ros2_control/yantra.ros2_control.xacro" />
   <xacro:yantra_ros2_control
-    name="yantra" prefix="$(arg prefix)" real_mode="$(arg real_mode)" sim_mode="$(arg sim_mode)" mock_mode="$(arg mock_mode)" offset_file="$(arg offset_file)" initial_position_file="$(arg initial_position_file)" dynamixel_port="$(arg dynamixel_port)" dynamixel_baudrate="$(arg dynamixel_baudrate)" stm32_port="$(arg stm32_port)" stm32_baudrate="$(arg stm32_baudrate)"/>
+    name="yantra" prefix="$(arg prefix)" real_mode="$(arg real_mode)" sim_mode="$(arg sim_mode)" mock_mode="$(arg mock_mode)" tuning_mode="$(arg tuning_mode)" dxl_unavailable="$(arg dxl_unavailable)" imu_unavailable="$(arg imu_unavailable)" offset_file="$(arg offset_file)" initial_position_file="$(arg initial_position_file)" dynamixel_port="$(arg dynamixel_port)" dynamixel_baudrate="$(arg dynamixel_baudrate)" stm32_port="$(arg stm32_port)" stm32_baudrate="$(arg stm32_baudrate)"/>
 
   <!-- Gazebo if sim_mode -->
   <xacro:if value="$(arg sim_mode)">

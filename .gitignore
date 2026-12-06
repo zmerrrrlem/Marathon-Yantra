@@ -8,3 +8,6 @@ Yantravira-urdf1
 AI
 .geminiignore
 key.txt
+.agents
+.ruff_cache
+.devcontainer

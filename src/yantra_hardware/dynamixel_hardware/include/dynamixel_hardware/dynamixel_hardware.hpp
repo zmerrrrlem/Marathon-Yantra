@@ -38,7 +38,11 @@
 #include "realtime_tools/realtime_publisher.h"
 #include "realtime_tools/realtime_buffer.h"
 
+#include "diagnostic_msgs/msg/diagnostic_array.hpp"
+#include "std_msgs/msg/float32.hpp"
+#include "std_msgs/msg/int32.hpp"
 #include "std_srvs/srv/set_bool.hpp"
+#include "yantra_msgs/msg/robot_control_state.hpp"
 
 using hardware_interface::CallbackReturn;
 using hardware_interface::return_type;
@@ -115,18 +119,33 @@ namespace yantra_hardware {
     CallbackReturn set_joint_params();
     CallbackReturn set_joint_offset();
     return_type stop();
+    void poll_and_publish_diagnostics();
+    static bool parse_bool_param(const std::string& val);
 
     DynamixelWorkbench dynamixel_workbench_;
     std::map<const char* const, const ControlItem*> control_items_;
-    
-    static constexpr size_t MAX_JOINTS = 20;  // Define maximum number of joints
+
+    static constexpr size_t MAX_JOINTS = 32;  // Yantra uses 22 joints; keep headroom
 
     // Replace vectors with stack arrays
     std::array<Joint, MAX_JOINTS> joints_;
     std::array<uint8_t, MAX_JOINTS> joint_ids_;
     std::array<double, MAX_JOINTS> joint_offset_;
     std::array<double, MAX_JOINTS> target_positions_;
+    std::array<float, MAX_JOINTS> temperatures_;
+    std::array<float, MAX_JOINTS> voltages_;
+    std::array<uint8_t, MAX_JOINTS> hw_errors_;
     size_t joint_count_{ 0 };  // Track actual number of joints
+    size_t diag_joint_idx_{ 0 };
+    size_t diag_tick_{ 0 };
+    size_t diag_pub_tick_{ 0 };
+    bool hw_fault_published_{ false };
+
+    rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diag_pub_;
+    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr max_temp_pub_;
+    rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr min_voltage_pub_;
+    rclcpp::Publisher<std_msgs::msg::Int32>::SharedPtr error_count_pub_;
+    rclcpp::Publisher<yantra_msgs::msg::RobotControlState>::SharedPtr robot_state_pub_;
     
     bool torque_enabled_{ false };
     ControlMode control_mode_{ ControlMode::Position };

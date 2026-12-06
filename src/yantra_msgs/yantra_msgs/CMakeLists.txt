@@ -40,6 +40,7 @@ rosidl_generate_interfaces(
   "msg/ImageSub.msg"
   "msg/BallInfo.msg"
   "msg/GameState.msg"
+  "msg/ArenaMarker.msg"
   
   DEPENDENCIES
   builtin_interfaces

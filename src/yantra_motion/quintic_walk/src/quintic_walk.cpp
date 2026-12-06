@@ -113,10 +113,13 @@ namespace quintic_walk
       for (uint8_t i = 0; i < joint_size_; i++) { joint_map_[joint_names_[i]] = i; }
 
       init_position_ = true;
-      init_step_ = 0;
-      init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+      init_started_ = false;
+      init_elapsed_s_ = 0.0;
+      init_duration_s_ = 1.5;
       init_start_pos_.assign(joint_size_, 0.0);
       init_target_pos_.assign(joint_size_, 0.0);
+      getup_active_ = false;
+      getup_start_pos_.assign(joint_size_, 0.0);
 
       // Subscribe LAST. The controller node is already being spun by the controller manager's
       // (multi-threaded) executor while on_configure runs, so a callback can fire the moment its
@@ -545,9 +548,13 @@ namespace quintic_walk
   {
     if (msg->state == yantra_msgs::msg::RobotControlState::WALKING_INIT &&
       robot_state_ != yantra_msgs::msg::RobotControlState::WALKING_INIT) {
-      init_step_ = 0;
+      init_started_ = false;
+      init_elapsed_s_ = 0.0;
       init_position_ = true;
-      init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+      getup_active_ = false;
+    } else if (msg->state == yantra_msgs::msg::RobotControlState::GETTING_UP &&
+      robot_state_ != yantra_msgs::msg::RobotControlState::GETTING_UP) {
+      getup_active_ = false;
     }
     robot_state_ = msg->state;
   }
@@ -679,13 +686,163 @@ namespace quintic_walk
   }
 
   void QuinticWalk::move_smoother(double& buffer, double current, double target) {
-    // Remaining steps toward the initial standing target; kept for backward-compatible API.
-    const int remaining = init_total_steps_ - init_step_;
+    // Remaining steps approximated from remaining init duration; kept for backward-compatible API.
+    const double rem_s = std::max(0.0, init_duration_s_ - init_elapsed_s_);
+    const int remaining = static_cast<int>(std::round(rem_s * config_.node.engine_freq));
     if (remaining < 1) {
       buffer = target;
     }
     else {
       buffer += (target - current) / remaining;
+    }
+  }
+
+  void QuinticWalk::startGetupSequence(bool prone)
+  {
+    getup_sequence_.clear();
+    getup_idx_ = 0;
+    getup_elapsed_s_ = 0.0;
+    getup_active_ = true;
+    getup_start_pos_.assign(joint_size_, 0.0);
+    for (size_t i = 0; i < joint_size_; ++i) {
+      double current = 0.0;
+      if (readJointState(joint_names_[i], current)) {
+        getup_start_pos_[i] = current;
+      }
+    }
+
+    const double arm_el = config_.node.arm_swing_enabled ? (35.0 * M_PI / 180.0) : 0.0;
+    auto stand_ready = GetupKeyframe{ 1.2, {
+      {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+      {"l_hip_roll", -0.077}, {"r_hip_roll", 0.077},
+      {"l_ank_roll", -0.077}, {"r_ank_roll", 0.077},
+      {"l_hip_pitch", -0.335}, {"r_hip_pitch", 0.335},
+      {"l_knee", 1.214}, {"r_knee", -1.214},
+      {"l_ank_pitch", 0.959}, {"r_ank_pitch", -0.959},
+      {"l_sho_pitch", 0.0}, {"r_sho_pitch", 0.0},
+      {"l_sho_roll", 0.0}, {"r_sho_roll", 0.0},
+      {"l_el", -arm_el}, {"r_el", arm_el},
+    }};
+
+    if (prone) {
+      getup_sequence_.push_back({ 1.1, {
+        {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+        {"l_hip_roll", -0.05}, {"r_hip_roll", 0.05},
+        {"l_ank_roll", -0.05}, {"r_ank_roll", 0.05},
+        {"l_hip_pitch", 0.0}, {"r_hip_pitch", 0.0},
+        {"l_knee", 0.0}, {"r_knee", 0.0},
+        {"l_ank_pitch", 0.0}, {"r_ank_pitch", 0.0},
+        {"l_sho_pitch", -1.35}, {"r_sho_pitch", 1.35},
+        {"l_sho_roll", -0.25}, {"r_sho_roll", -0.25},
+        {"l_el", -0.30}, {"r_el", 0.30},
+      }});
+      getup_sequence_.push_back({ 1.2, {
+        {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+        {"l_hip_roll", -0.10}, {"r_hip_roll", 0.10},
+        {"l_ank_roll", -0.10}, {"r_ank_roll", 0.10},
+        {"l_hip_pitch", -1.35}, {"r_hip_pitch", 1.35},
+        {"l_knee", 2.10}, {"r_knee", -2.10},
+        {"l_ank_pitch", 1.15}, {"r_ank_pitch", -1.15},
+        {"l_sho_pitch", -0.75}, {"r_sho_pitch", 0.75},
+        {"l_sho_roll", -0.25}, {"r_sho_roll", -0.25},
+        {"l_el", -0.10}, {"r_el", 0.10},
+      }});
+      getup_sequence_.push_back({ 1.3, {
+        {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+        {"l_hip_roll", -0.08}, {"r_hip_roll", 0.08},
+        {"l_ank_roll", -0.08}, {"r_ank_roll", 0.08},
+        {"l_hip_pitch", -1.15}, {"r_hip_pitch", 1.15},
+        {"l_knee", 1.85}, {"r_knee", -1.85},
+        {"l_ank_pitch", 1.10}, {"r_ank_pitch", -1.10},
+        {"l_sho_pitch", -1.25}, {"r_sho_pitch", 1.25},
+        {"l_sho_roll", -0.15}, {"r_sho_roll", -0.15},
+        {"l_el", -arm_el}, {"r_el", arm_el},
+      }});
+    } else {
+      getup_sequence_.push_back({ 1.1, {
+        {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+        {"l_hip_roll", -0.08}, {"r_hip_roll", 0.08},
+        {"l_ank_roll", -0.08}, {"r_ank_roll", 0.08},
+        {"l_hip_pitch", -0.80}, {"r_hip_pitch", 0.80},
+        {"l_knee", 1.60}, {"r_knee", -1.60},
+        {"l_ank_pitch", 0.90}, {"r_ank_pitch", -0.90},
+        {"l_sho_pitch", -1.40}, {"r_sho_pitch", 1.40},
+        {"l_sho_roll", -0.25}, {"r_sho_roll", -0.25},
+        {"l_el", -arm_el}, {"r_el", arm_el},
+      }});
+      getup_sequence_.push_back({ 1.2, {
+        {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+        {"l_hip_roll", -0.10}, {"r_hip_roll", 0.10},
+        {"l_ank_roll", -0.10}, {"r_ank_roll", 0.10},
+        {"l_hip_pitch", -1.45}, {"r_hip_pitch", 1.45},
+        {"l_knee", 2.05}, {"r_knee", -2.05},
+        {"l_ank_pitch", 1.15}, {"r_ank_pitch", -1.15},
+        {"l_sho_pitch", 0.85}, {"r_sho_pitch", -0.85},
+        {"l_sho_roll", -0.25}, {"r_sho_roll", -0.25},
+        {"l_el", -0.15}, {"r_el", 0.15},
+      }});
+      getup_sequence_.push_back({ 1.3, {
+        {"l_hip_yaw", 0.0}, {"r_hip_yaw", 0.0},
+        {"l_hip_roll", -0.08}, {"r_hip_roll", 0.08},
+        {"l_ank_roll", -0.08}, {"r_ank_roll", 0.08},
+        {"l_hip_pitch", -1.20}, {"r_hip_pitch", 1.20},
+        {"l_knee", 1.85}, {"r_knee", -1.85},
+        {"l_ank_pitch", 1.10}, {"r_ank_pitch", -1.10},
+        {"l_sho_pitch", -1.35}, {"r_sho_pitch", 1.35},
+        {"l_sho_roll", -0.15}, {"r_sho_roll", -0.15},
+        {"l_el", -arm_el}, {"r_el", arm_el},
+      }});
+    }
+    getup_sequence_.push_back(stand_ready);
+    RCLCPP_INFO(node_->get_logger(), "Starting %s get-up sequence (%zu stages)",
+      prone ? "prone" : "supine", getup_sequence_.size());
+  }
+
+  void QuinticWalk::stepGetupSequence(double dt)
+  {
+    if (!getup_active_) {
+      startGetupSequence(current_trunk_fused_pitch_ >= 0.0);
+    }
+    if (getup_idx_ >= getup_sequence_.size()) {
+      getup_active_ = false;
+      init_started_ = false;
+      init_elapsed_s_ = 0.0;
+      init_position_ = true;
+      robot_state_ = yantra_msgs::msg::RobotControlState::WALKING_INIT;
+      return;
+    }
+
+    const auto& kf = getup_sequence_[getup_idx_];
+    getup_elapsed_s_ += dt;
+    const double dur = std::max(0.05, kf.duration_s);
+    const double progress = std::min(1.0, getup_elapsed_s_ / dur);
+    const double alpha = 0.5 * (1.0 - std::cos(M_PI * progress));
+
+    for (size_t i = 0; i < joint_size_; ++i) {
+      auto it = kf.targets.find(joint_names_[i]);
+      const double target = (it != kf.targets.end()) ? it->second : getup_start_pos_[i];
+      const double cmd = getup_start_pos_[i] + alpha * (target - getup_start_pos_[i]);
+      writeJointCommand(joint_names_[i], cmd);
+    }
+
+    if (progress >= 1.0) {
+      // Carry completed stage target into next stage start for C1 continuity
+      for (size_t i = 0; i < joint_size_; ++i) {
+        auto it = kf.targets.find(joint_names_[i]);
+        if (it != kf.targets.end()) {
+          getup_start_pos_[i] = it->second;
+        }
+      }
+      ++getup_idx_;
+      getup_elapsed_s_ = 0.0;
+      if (getup_idx_ >= getup_sequence_.size()) {
+        getup_active_ = false;
+        init_started_ = false;
+        init_elapsed_s_ = 0.0;
+        init_position_ = true;
+        robot_state_ = yantra_msgs::msg::RobotControlState::WALKING_INIT;
+        RCLCPP_INFO(node_->get_logger(), "Get-up sequence finished; transitioning to WALKING_INIT");
+      }
     }
   }
 
@@ -704,11 +861,13 @@ namespace quintic_walk
       }
     }
 
-    init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
-    init_step_ = 0;
+    init_duration_s_ = 1.5;
+    init_elapsed_s_ = 0.0;
+    init_started_ = false;
     init_start_pos_.assign(joint_size_, 0.0);
     init_target_pos_.assign(joint_size_, 0.0);
     init_position_ = true;
+    getup_active_ = false;
     robot_state_ = yantra_msgs::msg::RobotControlState::WALKING_INIT;
     return CallbackReturn::SUCCESS;
   }
@@ -771,14 +930,22 @@ namespace quintic_walk
     // std::cout << "=====================update=====================" << std::endl;
 
     double dt = getTimeDelta();
+    const double dt_clamped = std::clamp(dt, 0.0, 0.05);
     // necessary as timer in simulation does not work correctly https://github.com/ros2/rclcpp/issues/465
     if (dt != 0.0) {
 
       if (robot_state_ == yantra_msgs::msg::RobotControlState::FALLING ||
-        robot_state_ == yantra_msgs::msg::RobotControlState::GETTING_UP) {
-        // the robot fell, we have to reset everything and do nothing else
+        robot_state_ == yantra_msgs::msg::RobotControlState::FALLEN ||
+        robot_state_ == yantra_msgs::msg::RobotControlState::HARDWARE_PROBLEM) {
+        // Robot fell or hit hardware fault: reset walk engine cleanly and stop commanding new gait targets.
         walk_engine_->reset();
         stabilizer_->reset();
+        getup_active_ = false;
+      }
+      else if (robot_state_ == yantra_msgs::msg::RobotControlState::GETTING_UP) {
+        walk_engine_->reset();
+        stabilizer_->reset();
+        stepGetupSequence(dt_clamped);
       }
       else {
         // we don't want to walk, even if we have orders, if we are not in the right state
@@ -800,11 +967,13 @@ namespace quintic_walk
 
         // perform all the actual calculations
         if (robot_state_ == yantra_msgs::msg::RobotControlState::WALKING_INIT) {
-          // Smooth cosine blend from live joint states to the standing pose (legs + ready arms).
+          // Time-based cosine blend from live joint states to standing pose (legs + ready arms),
+          // consistent across 75 Hz, 125 Hz, and 200 Hz update rates.
           yantra_msgs::msg::JointCommand joint_goals = initial_position(dt);
 
-          if (init_step_ == 0) {
-            init_total_steps_ = std::max(1, static_cast<int>(std::round(1.5 * config_.node.engine_freq)));
+          if (!init_started_) {
+            init_started_ = true;
+            init_elapsed_s_ = 0.0;
             init_start_pos_.assign(joint_size_, 0.0);
             init_target_pos_.assign(joint_size_, 0.0);
             for (size_t i = 0; i < joint_size_; ++i) {
@@ -836,7 +1005,8 @@ namespace quintic_walk
             set_arm_target("l_el", -arm_el);
           }
 
-          const double progress = std::min(1.0, static_cast<double>(init_step_ + 1) / init_total_steps_);
+          init_elapsed_s_ += dt_clamped;
+          const double progress = std::min(1.0, init_elapsed_s_ / std::max(0.05, init_duration_s_));
           const double alpha = 0.5 * (1.0 - std::cos(M_PI * progress));
           for (size_t i = 0; i < joint_size_; ++i) {
             const double cmd = init_start_pos_[i] + alpha * (init_target_pos_[i] - init_start_pos_[i]);
@@ -844,11 +1014,10 @@ namespace quintic_walk
           }
 
           pub_controller_command_->publish(joint_goals);
-          ++init_step_;
-          if (init_step_ >= init_total_steps_) {
+          if (progress >= 1.0) {
             init_position_ = false;
+            init_started_ = false;
             robot_state_ = yantra_msgs::msg::RobotControlState::CONTROLLABLE;
-            init_step_ = 0;
           }
         }
         else {

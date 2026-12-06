@@ -1,0 +1,36 @@
+# Parameters for dummy_arena_vision and arena_navigator on fira_marathon.
+# Doubles must include a decimal point so ROS 2 parses them as float64.
+
+dummy_arena_vision:
+  ros__parameters:
+    gz_pose_topic: /world/fira_marathon/dynamic_pose/info
+    robot_model_name: yantra
+    output_topic: /vision/arena_marker
+    rate_hz: 15.0
+    min_range_m: 0.20
+    max_range_m: 1.80
+    hfov_deg: 58.0
+    max_heading_diff_deg: 65.0
+
+arena_navigator:
+  ros__parameters:
+    cmd_topic: /cmd_vel_raw
+    marker_topic: /vision/arena_marker
+    cmd_rate_hz: 10.0
+    walk_speed_mps: 0.10
+    approach_speed_mps: 0.06
+    turn_keepalive_vx: 0.05
+    init_time_s: 2.5
+    confirm_frames: 3
+    trigger_distance_m: 0.40
+    lost_trigger_near_m: 0.70
+    detection_timeout_s: 0.40
+    turn_angle_deg: 90.0
+    turn_timeout_s: 35.0
+    cooldown_dist_m: 0.80
+    cooldown_time_s: 4.0
+    lat_kp: 0.15
+    lat_deadband_m: 0.08
+    max_lat_speed: 0.02
+    finish_trigger_distance_m: 0.35
+    resume_settle_s: 1.0

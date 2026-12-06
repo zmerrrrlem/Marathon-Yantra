@@ -220,10 +220,24 @@ namespace quintic_walk
 
     bool init_position_;
 
-    int init_step_ = 0;
-    int init_total_steps_ = 300;
+    int init_step_ = 0;  // unused legacy counter; keep ABI minimal if needed
+    double init_elapsed_s_ = 0.0;
+    double init_duration_s_ = 1.5;
+    bool init_started_ = false;
     std::vector<double> init_start_pos_;
     std::vector<double> init_target_pos_;
+
+    struct GetupKeyframe {
+      double duration_s;
+      std::unordered_map<std::string, double> targets;
+    };
+    std::vector<GetupKeyframe> getup_sequence_;
+    size_t getup_idx_ = 0;
+    double getup_elapsed_s_ = 0.0;
+    bool getup_active_ = false;
+    std::vector<double> getup_start_pos_;
+    void startGetupSequence(bool prone);
+    void stepGetupSequence(double dt);
 
     uint8_t joint_size_;
     std::vector<std::string> joint_names_;

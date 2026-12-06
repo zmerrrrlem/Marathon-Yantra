@@ -22,7 +22,7 @@
   <!-- param: name, prefix, sim_mode: optional(default true), mock_mode: optional(default false),
   initial_position_file: initial_position.yaml -->
   <xacro:macro name="yantra_ros2_control"
-    params="name prefix:=^|yantra real_mode:=^|false sim_mode:=^|false mock_mode:=^|false offset_file initial_position_file tuning_mode=^|false dxl_unavailable=^|false imu_unavailable=^|false dynamixel_port dynamixel_baudrate stm32_port stm32_baudrate">
+    params="name prefix:=^|yantra real_mode:=^|false sim_mode:=^|false mock_mode:=^|false offset_file initial_position_file tuning_mode:=^|false dxl_unavailable:=^|false imu_unavailable:=^|false dynamixel_port dynamixel_baudrate stm32_port stm32_baudrate">
     <!-- Only activate Microcontroller & Dynamixel hardware on real robot -->
     <!-- sim_mode == false -->
     <xacro:if value="${real_mode}">
