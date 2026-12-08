@@ -209,12 +209,12 @@ def world_header(name, floor_center, floor_size, floor_rgb):
     <scene>
       <ambient>0.5 0.5 0.5 1</ambient>
       <background>0.75 0.8 0.85 1</background>
-      <shadows>true</shadows>
+      <shadows>false</shadows>
       <grid>false</grid>
     </scene>
 
     <light type="directional" name="sun">
-      <cast_shadows>true</cast_shadows>
+      <cast_shadows>false</cast_shadows>
       <pose>0 0 10 0 0 0</pose>
       <diffuse>0.9 0.9 0.9 1</diffuse>
       <specular>0.2 0.2 0.2 1</specular>

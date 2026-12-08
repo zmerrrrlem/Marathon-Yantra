@@ -1,0 +1,748 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------
+% Paket
+% ------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[indonesian]{babel}
+\usepackage[top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array,booktabs,tabularx,multirow}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{automata,positioning,arrows.meta,calc}
+\usepackage[american]{circuitikz}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\captionsetup{font=small,labelfont=bf}
+
+\lstset{
+  language=VHDL,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape\color{black!60},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  frame=single,
+  numbers=left,
+  numberstyle=\scriptsize,
+  xleftmargin=1.5em,
+  framexleftmargin=1.5em,
+  breaklines=true,
+  upquote=true
+}
+
+% Gaya umum diagram keadaan
+\tikzset{
+  fsm/.style={>={Stealth[length=2.5mm]}, auto, thick,
+    every state/.style={minimum size=11mm, inner sep=1pt, font=\small},
+    every edge/.style={draw, ->, thick}},
+  lbl/.style={font=\small, fill=white, inner sep=1pt}
+}
+
+% Peta Karnaugh 2x4 (baris: Q1, kolom: Q0 X dengan urutan Gray)
+% #1 = judul, #2..#5 = baris Q1=0, #6..#9 = baris Q1=1
+\newcommand{\kmap}[9]{%
+\begin{tikzpicture}[scale=0.8, every node/.style={font=\small}]
+  \draw (0,0) grid (4,2);
+  \draw (0,2) -- (-0.7,2.7);
+  \node at (-0.55,2.25) {$Q_1$};
+  \node at (-0.05,2.65) [anchor=west] {$Q_0X$};
+  \foreach \c/\t in {0/00,1/01,2/11,3/10} \node at (\c+0.5,2.3) {\t};
+  \node at (-0.35,1.5) {0};
+  \node at (-0.35,0.5) {1};
+  \node at (0.5,1.5) {#2}; \node at (1.5,1.5) {#3}; \node at (2.5,1.5) {#4}; \node at (3.5,1.5) {#5};
+  \node at (0.5,0.5) {#6}; \node at (1.5,0.5) {#7}; \node at (2.5,0.5) {#8}; \node at (3.5,0.5) {#9};
+  \node at (2,-0.5) {#1};
+\end{tikzpicture}}
+
+% ------------------------------------------------------------------
+\begin{document}
+
+% ===================== KOP =====================
+\noindent
+\begin{minipage}{2.2cm}
+\begin{tikzpicture}
+  \draw[thick] (0,0) circle (0.85);
+  \draw (0,0) circle (0.6);
+  \foreach \a in {0,30,...,330} \draw (\a:0.6) -- (\a:0.85);
+  \node at (0,0) {\small UGM};
+\end{tikzpicture}
+\end{minipage}%
+\begin{minipage}{\dimexpr\linewidth-2.2cm\relax}
+\centering\small
+\textbf{KUNCI JAWABAN}\\
+\textbf{UJIAN AKHIR SEMESTER GENAP TAHUN AKADEMIK 2025/2026}\\
+\textbf{PROGRAM STUDI SARJANA ELEKTRONIKA DAN INSTRUMENTASI}\\
+\textbf{FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM}\\
+\textbf{UNIVERSITAS GADJAH MADA}
+\end{minipage}
+\vspace{-2pt}
+
+\noindent\rule{\linewidth}{1.2pt}
+
+\begin{center}
+\begin{tabular}{@{}l@{\;:\;}l@{}}
+Mata Kuliah   & Elektronika Lanjut (IEL) \\
+Hari/Tanggal  & Selasa, 9 Juni 2026 \\
+Dosen         & Ika Candradewi, S.Si., M.Cs. \\
+Dokumen       & Kunci jawaban dan pembahasan (\textbf{RAHASIA} -- untuk dosen/penilai)
+\end{tabular}
+\end{center}
+
+% ==================================================================
+\section*{Soal 1 -- Analisis Rangkaian Sekuensial (CPMK1, 20\%)}
+% ==================================================================
+
+Dari rangkaian pada soal diperoleh: flip-flop atas (FF1) adalah flip-flop JK
+dengan keluaran $Q_1$, flip-flop bawah (FF2) adalah flip-flop D dengan keluaran
+$Q_2$. Gerbang-gerbang pada rangkaian dibaca sebagai berikut:
+\begin{itemize}[nosep]
+  \item gerbang AND atas: masukan $X$ dan $Q_2$ $\rightarrow$ masukan $J_1$;
+  \item inverter: masukan $X$ $\rightarrow$ masukan $K_1$;
+  \item gerbang OR: masukan $Q_1$ dan $\overline{Q_2}$, keluarannya di-AND-kan
+        dengan $X$ $\rightarrow$ masukan $D_2$;
+  \item gerbang AND keluaran: masukan $Q_1$ dan $Q_2$ $\rightarrow$ $Z$.
+\end{itemize}
+
+\subsection*{a. Persamaan eksitasi dan persamaan keluaran}
+\[
+J_1 = X\,Q_2, \qquad K_1 = \overline{X}, \qquad
+D_2 = X\,(Q_1 + \overline{Q_2}), \qquad
+Z = Q_1\,Q_2 .
+\]
+
+\subsection*{b. Persamaan transisi}
+Persamaan karakteristik flip-flop JK: $Q^{+} = J\,\overline{Q} + \overline{K}\,Q$,
+dan flip-flop D: $Q^{+} = D$. Maka
+\begin{align*}
+Q_1^{+} &= J_1\,\overline{Q_1} + \overline{K_1}\,Q_1
+         = X\,Q_2\,\overline{Q_1} + X\,Q_1
+         = X\,(Q_1 + Q_2),\\
+Q_2^{+} &= D_2 = X\,(Q_1 + \overline{Q_2}).
+\end{align*}
+
+\subsection*{c. Tabel transisi dan tabel keadaan/keluaran}
+
+\begin{table}[H]
+\centering
+\caption{Tabel eksitasi dan transisi (Soal 1).}
+\begin{tabular}{cc|cccc|cccc|c}
+\toprule
+\multicolumn{2}{c|}{} & \multicolumn{4}{c|}{$X=0$} & \multicolumn{4}{c|}{$X=1$} & \\
+$Q_1$ & $Q_2$ & $J_1$ & $K_1$ & $D_2$ & $Q_1^{+}Q_2^{+}$ &
+$J_1$ & $K_1$ & $D_2$ & $Q_1^{+}Q_2^{+}$ & $Z$ \\
+\midrule
+0 & 0 & 0 & 1 & 0 & 00 & 0 & 0 & 1 & 01 & 0 \\
+0 & 1 & 0 & 1 & 0 & 00 & 1 & 0 & 0 & 10 & 0 \\
+1 & 0 & 0 & 1 & 0 & 00 & 0 & 0 & 1 & 11 & 0 \\
+1 & 1 & 0 & 1 & 0 & 00 & 1 & 0 & 1 & 11 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Dengan penamaan A $=00$, B $=01$, C $=10$, D $=11$:
+
+\begin{table}[H]
+\centering
+\caption{Tabel keadaan/keluaran (Soal 1).}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Keadaan} & \multicolumn{2}{c}{\textbf{Keadaan Berikutnya}} & \textbf{Keluaran} \\
+\cmidrule(lr){2-3}
+\textbf{Sekarang} & $X=0$ & $X=1$ & $Z$ \\
+\midrule
+A (00) & A & B & 0 \\
+B (01) & A & C & 0 \\
+C (10) & A & D & 0 \\
+D (11) & A & D & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{d. Diagram keadaan}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[fsm]
+  \node[state] (A) at (0,0)   {\shortstack{A\\[-1pt]$0$}};
+  \node[state] (B) at (3.2,0) {\shortstack{B\\[-1pt]$0$}};
+  \node[state] (C) at (6.4,0) {\shortstack{C\\[-1pt]$0$}};
+  \node[state] (D) at (9.6,0) {\shortstack{D\\[-1pt]$1$}};
+  \draw[<-] (A.west) -- ++(-0.8,0) node[left,font=\small]{awal};
+  \path
+    (A) edge[loop above] node[lbl] {0} (A)
+    (A) edge node[lbl] {1} (B)
+    (B) edge node[lbl] {1} (C)
+    (C) edge node[lbl] {1} (D)
+    (D) edge[loop above] node[lbl] {1} (D)
+    (B) edge[bend left=35] node[lbl] {0} (A)
+    (C) edge[bend left=45] node[lbl] {0} (A)
+    (D) edge[bend left=55] node[lbl] {0} (A);
+\end{tikzpicture}
+\caption{Diagram keadaan rangkaian Soal 1 (notasi: keadaan / $Z$; label panah: $X$).}
+\end{figure}
+
+Keluaran $Z$ hanya bergantung pada keadaan ($Z = Q_1Q_2$), sehingga rangkaian ini
+adalah \textbf{mesin Moore}. Secara fungsional, rangkaian berperilaku sebagai
+\emph{detektor tiga bit 1 berturut-turut}: $Z=1$ setelah $X=1$ diterima pada tiga
+tepi clock berurutan (dan tetap 1 selama $X$ tetap 1); setiap $X=0$ mengembalikan
+mesin ke keadaan A.
+
+% ==================================================================
+\section*{Soal 2 -- Reduksi Keadaan dan Realisasi FSM (CPMK2, 40\%)}
+% ==================================================================
+
+\subsection*{a. Tujuan reduksi keadaan}
+Reduksi keadaan bertujuan menghilangkan keadaan-keadaan yang \emph{ekuivalen}
+(redundan), yaitu keadaan yang untuk setiap urutan masukan menghasilkan urutan
+keluaran yang sama. Dengan jumlah keadaan yang lebih sedikit, perilaku masukan--keluaran
+mesin tetap sama, tetapi jumlah flip-flop dan logika kombinasional yang dibutuhkan
+dapat berkurang sehingga rangkaian lebih sederhana, murah, dan andal.
+
+Dua keadaan $S_i$ dan $S_j$ ekuivalen jika (1) keluarannya sama dan (2) untuk setiap
+nilai masukan, keadaan berikutnya juga ekuivalen.
+
+\subsection*{b. Partisi awal berdasarkan keluaran}
+\[
+P_0 = \{\,\underbrace{A,B,C,D,F,H}_{Z=0}\,\}\;\{\,\underbrace{E,G}_{Z=1}\,\}.
+\]
+Misalkan $\alpha = \{A,B,C,D,F,H\}$ dan $\beta = \{E,G\}$.
+
+\subsection*{c. Proses reduksi (metode partisi)}
+
+\textbf{Langkah 1.} Untuk setiap keadaan, tentukan kelompok (di $P_0$) dari keadaan
+berikutnya:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c|cc|cc}
+\toprule
+Keadaan & $X=0$ & kelompok & $X=1$ & kelompok \\
+\midrule
+A & B & $\alpha$ & C & $\alpha$ \\
+H & B & $\alpha$ & C & $\alpha$ \\
+\midrule
+B & D & $\alpha$ & E & $\beta$ \\
+C & F & $\alpha$ & G & $\beta$ \\
+D & D & $\alpha$ & E & $\beta$ \\
+F & D & $\alpha$ & E & $\beta$ \\
+\midrule
+E & F & $\alpha$ & G & $\beta$ \\
+G & F & $\alpha$ & G & $\beta$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Di dalam kelompok $\alpha$, keadaan A dan H berpindah ke $(\alpha,\alpha)$ sedangkan
+B, C, D, F berpindah ke $(\alpha,\beta)$; maka $\alpha$ dipecah. Kelompok $\beta$
+tetap utuh. Diperoleh
+\[
+P_1 = \{A,H\}\;\{B,C,D,F\}\;\{E,G\}.
+\]
+
+\textbf{Langkah 2.} Uji kembali terhadap $P_1$. Misalkan
+$S_0=\{A,H\}$, $S_1=\{B,C,D,F\}$, $S_2=\{E,G\}$.
+\begin{itemize}[nosep]
+  \item A: (B, C) $\rightarrow$ ($S_1$, $S_1$); H: (B, C) $\rightarrow$ ($S_1$, $S_1$) \quad sama.
+  \item B: (D, E), C: (F, G), D: (D, E), F: (D, E) $\rightarrow$ semua ($S_1$, $S_2$) \quad sama.
+  \item E: (F, G), G: (F, G) $\rightarrow$ ($S_1$, $S_2$) \quad sama.
+\end{itemize}
+Tidak ada kelompok yang terpecah, sehingga $P_2 = P_1$ dan proses selesai.
+
+\emph{Catatan:} hasil yang sama diperoleh dengan metode tabel implikasi; semua sel
+yang tidak dicoret adalah pasangan pada butir (d).
+
+\subsection*{d. Kelompok dan pasangan keadaan ekuivalen}
+\begin{itemize}[nosep]
+  \item Kelompok $\{A,H\}$: pasangan $A\equiv H$.
+  \item Kelompok $\{B,C,D,F\}$: pasangan $B\equiv C$, $B\equiv D$, $B\equiv F$,
+        $C\equiv D$, $C\equiv F$, $D\equiv F$.
+  \item Kelompok $\{E,G\}$: pasangan $E\equiv G$.
+\end{itemize}
+
+\subsection*{e. Tabel keadaan setelah reduksi}
+
+\begin{minipage}[c]{0.45\linewidth}
+\centering
+\begin{tabular}{cccc}
+\toprule
+\textbf{Keadaan} & \multicolumn{2}{c}{\textbf{Berikutnya}} & $Z$ \\
+\cmidrule(lr){2-3}
+ & $X=0$ & $X=1$ & \\
+\midrule
+$S_0=\{A,H\}$     & $S_1$ & $S_1$ & 0 \\
+$S_1=\{B,C,D,F\}$ & $S_1$ & $S_2$ & 0 \\
+$S_2=\{E,G\}$     & $S_1$ & $S_2$ & 1 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.5\linewidth}
+\centering
+\begin{tikzpicture}[fsm]
+  \node[state] (S0) at (0,0)   {\shortstack{$S_0$\\[-1pt]$0$}};
+  \node[state] (S1) at (2.8,0) {\shortstack{$S_1$\\[-1pt]$0$}};
+  \node[state] (S2) at (5.6,0) {\shortstack{$S_2$\\[-1pt]$1$}};
+  \draw[<-] (S0.north) -- ++(0,0.6) node[above,font=\small]{awal};
+  \path
+    (S0) edge node[lbl] {0,1} (S1)
+    (S1) edge[loop below] node[lbl] {0} (S1)
+    (S1) edge[bend left=25] node[lbl] {1} (S2)
+    (S2) edge[bend left=25] node[lbl] {0} (S1)
+    (S2) edge[loop below] node[lbl] {1} (S2);
+\end{tikzpicture}
+\end{minipage}
+
+\subsection*{f. Pengaruh reduksi keadaan}
+\begin{itemize}[nosep]
+  \item \textbf{Jumlah flip-flop:} 8 keadaan membutuhkan
+        $\lceil \log_2 8\rceil = 3$ flip-flop, sedangkan 3 keadaan cukup dengan
+        $\lceil \log_2 3\rceil = 2$ flip-flop (berkurang satu flip-flop).
+  \item \textbf{Kompleksitas logika kombinasional:} jumlah variabel masukan logika
+        keadaan berikutnya turun dari 4 ($Q_2Q_1Q_0X$) menjadi 3 ($Q_1Q_0X$), dan
+        kode tak terpakai dapat dijadikan \emph{don't care}, sehingga persamaan
+        menjadi lebih sederhana (lebih sedikit gerbang dan masukan gerbang).
+  \item \textbf{Biaya perangkat keras:} lebih sedikit flip-flop dan gerbang
+        berarti luas chip/PCB, jumlah komponen, dan biaya lebih rendah.
+  \item \textbf{Efisiensi sistem:} konsumsi daya lebih kecil, lintasan logika
+        lebih pendek (tunda propagasi lebih kecil sehingga frekuensi clock dapat
+        lebih tinggi), serta keandalan meningkat dan pengujian lebih mudah ---
+        tanpa mengubah perilaku masukan--keluaran mesin.
+\end{itemize}
+
+\subsection*{g. Perancangan rangkaian dengan flip-flop D}
+
+\textbf{Penetapan kode keadaan:} $S_0 = 00$, $S_1 = 01$, $S_2 = 10$ (variabel
+keadaan $Q_1Q_0$); kode $11$ tidak terpakai (\emph{don't care}).
+
+\begin{table}[H]
+\centering
+\caption{Tabel transisi tersandi (flip-flop D: $D_i = Q_i^{+}$).}
+\begin{tabular}{cc|c|cc|c}
+\toprule
+$Q_1$ & $Q_0$ & $X$ & $D_1=Q_1^{+}$ & $D_0=Q_0^{+}$ & $Z$ \\
+\midrule
+0 & 0 & 0 & 0 & 1 & 0 \\
+0 & 0 & 1 & 0 & 1 & 0 \\
+0 & 1 & 0 & 0 & 1 & 0 \\
+0 & 1 & 1 & 1 & 0 & 0 \\
+1 & 0 & 0 & 0 & 1 & 1 \\
+1 & 0 & 1 & 1 & 0 & 1 \\
+1 & 1 & 0 & $\times$ & $\times$ & $\times$ \\
+1 & 1 & 1 & $\times$ & $\times$ & $\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{center}
+\kmap{$D_1$}{0}{0}{1}{0}{0}{1}{$\times$}{$\times$}
+\hspace{1.5cm}
+\kmap{$D_0$}{1}{1}{0}{1}{1}{0}{$\times$}{$\times$}
+\end{center}
+
+Penyederhanaan dengan peta Karnaugh (memanfaatkan sel $\times$):
+\[
+\boxed{D_1 = X\,Q_1 + X\,Q_0 = X\,(Q_1 + Q_0)}, \qquad
+\boxed{D_0 = \overline{X} + \overline{Q_1}\,\overline{Q_0}
+           = \overline{X} + \overline{(Q_1 + Q_0)}}, \qquad
+\boxed{Z = Q_1}.
+\]
+
+\emph{Pemeriksaan kode tak terpakai:} jika mesin masuk ke keadaan $11$, maka
+$D_1 = X$ dan $D_0 = \overline{X}$, sehingga pada clock berikutnya mesin pindah
+ke $S_1$ ($X=0$) atau $S_2$ ($X=1$). Jadi rangkaian bersifat
+\emph{self-correcting} (tidak terkunci di keadaan ilegal).
+
+\begin{figure}[H]
+\centering
+\begin{circuitikz}[scale=0.92, transform shape, every node/.style={font=\small}]
+  % ---------- Flip-flop ----------
+  \node[flipflop D, external pins width=0] (FF1) at (11,3.2) {};
+  \node[flipflop D, external pins width=0] (FF0) at (11,-0.8) {};
+  \node[above] at (FF1.north) {FF1 ($Q_1$)};
+  \node[above] at (FF0.north) {FF0 ($Q_0$)};
+
+  % ---------- Gerbang ----------
+  \node[and port, anchor=out] (AND1) at ($(FF1.pin 1)+(-1.6,0)$) {};
+  \node[or port,  anchor=out] (OR1)  at ($(AND1.in 2)+(-1.0,-0.9)$) {};
+  \node[or port,  anchor=out] (OR2)  at ($(FF0.pin 1)+(-1.6,0)$) {};
+  \node[nor port, anchor=out] (NOR1) at ($(OR2.in 2)+(-1.0,-0.9)$) {};
+  \node[not port, scale=0.8] (NOT1) at (1.5,5.6) {};
+
+  % ---------- Bus masukan ----------
+  \coordinate (bx)  at (0.4,0);   % X
+  \coordinate (bxn) at (2.4,0);   % X'
+  \coordinate (bq1) at (3.1,0);   % Q1
+  \coordinate (bq0) at (3.8,0);   % Q0
+
+  \draw (-0.4,5.6) node[ocirc]{} node[left]{$X$} -- (NOT1.in);
+  \draw (bx |- 0,5.6) node[circ]{} -- (bx |- AND1.in 1) -- (AND1.in 1);
+  \draw (NOT1.out) -| (bxn |- OR2.in 1) -- (OR2.in 1);
+  \node[above] at (bxn |- 0,5.6) {$\overline{X}$};
+
+  % ---------- Logika D1 ----------
+  \draw (OR1.out) -| ($(AND1.in 2)+(-0.4,0)$) -- (AND1.in 2);
+  \draw (AND1.out) -- (FF1.pin 1);
+  \draw (bq1 |- OR1.in 1) node[circ]{} -- (OR1.in 1);
+  \draw (bq0 |- OR1.in 2) node[circ]{} -- (OR1.in 2);
+
+  % ---------- Logika D0 ----------
+  \draw (NOR1.out) -| ($(OR2.in 2)+(-0.4,0)$) -- (OR2.in 2);
+  \draw (OR2.out) -- (FF0.pin 1);
+  \draw (bq1 |- NOR1.in 1) node[circ]{} -- (NOR1.in 1);
+  \draw (bq0 |- NOR1.in 2) -- (NOR1.in 2);
+
+  % ---------- Umpan balik Q1 (lewat atas) ----------
+  \coordinate (q1r) at ($(FF1.pin 6)+(1.0,0)$);
+  \draw (FF1.pin 6) -- (q1r) node[circ]{} -- (q1r |- 0,6.4) -- (bq1 |- 0,6.4)
+        -- (bq1 |- NOR1.in 1);
+  \draw (q1r) -- ++(1.4,0) node[ocirc]{} node[right]{$Z = Q_1$};
+
+  % ---------- Umpan balik Q0 (lewat bawah) ----------
+  \coordinate (q0r) at ($(FF0.pin 6)+(1.0,0)$);
+  \draw (FF0.pin 6) -- (q0r) -- (q0r |- 0,-3.0) -- (bq0 |- 0,-3.0)
+        -- (bq0 |- OR1.in 2);
+
+  % ---------- Clock ----------
+  \draw (9.4,-3.6) node[ocirc]{} node[below]{CLOCK} -- (9.4,0 |- FF1.pin 3)
+        -- (FF1.pin 3);
+  \draw (9.4,0 |- FF0.pin 3) node[circ]{} -- (FF0.pin 3);
+\end{circuitikz}
+\caption{Rangkaian FSM hasil reduksi dengan flip-flop D:
+$D_1 = X(Q_1+Q_0)$, $D_0 = \overline{X} + \overline{Q_1+Q_0}$, $Z = Q_1$.}
+\end{figure}
+
+% ==================================================================
+\section*{Soal 3 -- Detektor Urutan \texttt{1001} dengan VHDL (CPMK6, 40\%)}
+% ==================================================================
+
+\subsection*{a. Perbandingan mesin Moore dan mesin Mealy}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{>{\raggedright}p{3.2cm}|X|X}
+\toprule
+\textbf{Aspek} & \textbf{Mesin Moore} & \textbf{Mesin Mealy} \\
+\midrule
+Keluaran & hanya fungsi keadaan, $z = f(S)$ & fungsi keadaan dan masukan, $z = f(S,x)$ \\
+Jumlah keadaan & 5 keadaan (S0--S4); butuh keadaan khusus ``\texttt{1001} terdeteksi'' & 4 keadaan (S0--S3) \\
+Jumlah flip-flop & 3 (biner) & 2 (biner) \\
+Waktu keluaran & $z=1$ satu periode clock \emph{setelah} bit terakhir diterima & $z=1$ \emph{segera} saat bit terakhir hadir (sebelum tepi clock) \\
+Lebar pulsa $z$ & tepat satu periode clock, sinkron & bergantung pada lama $x$ stabil \\
+Glitch & bebas glitch akibat perubahan $x$ & dapat terjadi glitch bila $x$ berubah secara asinkron \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection*{b. Pemilihan model}
+Dipilih \textbf{mesin Moore}. Alasannya: keluaran $z$ hanya bergantung pada
+keadaan sehingga sinkron terhadap clock, bebas glitch, dan lebarnya tepat satu
+periode clock --- lebih aman untuk dihubungkan ke modul lain dan lebih mudah
+diverifikasi pada testbench. Konsekuensinya adalah tambahan satu keadaan dan
+latensi satu siklus clock, yang dapat diterima pada aplikasi ini.
+
+\subsection*{c. Definisi keadaan (Moore)}
+\begin{table}[H]
+\centering
+\begin{tabular}{cll c}
+\toprule
+\textbf{Keadaan} & \textbf{Arti (awalan pola yang sudah diterima)} & \textbf{Contoh akhiran} & $z$ \\
+\midrule
+S0 & belum ada bagian pola yang cocok (awal/reset) & -- & 0 \\
+S1 & telah menerima ``\texttt{1}''    & \texttt{\ldots 1}    & 0 \\
+S2 & telah menerima ``\texttt{10}''   & \texttt{\ldots 10}   & 0 \\
+S3 & telah menerima ``\texttt{100}''  & \texttt{\ldots 100}  & 0 \\
+S4 & telah menerima ``\texttt{1001}'' (pola terdeteksi) & \texttt{\ldots 1001} & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Agar mendukung \emph{overlapping}, dari S4 bit ``\texttt{1}'' terakhir
+dipakai ulang sebagai awal pola baru: S4 dengan $x=0$ menuju S2
+(akhiran ``\texttt{10}''), dan S4 dengan $x=1$ menuju S1 (akhiran ``\texttt{1}'').
+
+\subsection*{d. Diagram keadaan}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[fsm]
+  \node[state] (S0) at (0,0)    {\shortstack{S0\\[-1pt]$0$}};
+  \node[state] (S1) at (3,0)    {\shortstack{S1\\[-1pt]$0$}};
+  \node[state] (S2) at (6,0)    {\shortstack{S2\\[-1pt]$0$}};
+  \node[state] (S3) at (9,0)    {\shortstack{S3\\[-1pt]$0$}};
+  \node[state] (S4) at (7.5,-3) {\shortstack{S4\\[-1pt]$1$}};
+  \draw[<-] (S0.west) -- ++(-0.8,0) node[left,font=\small]{reset};
+  \path
+    (S0) edge[loop above] node[lbl] {0} (S0)
+    (S0) edge node[lbl] {1} (S1)
+    (S1) edge[loop above] node[lbl] {1} (S1)
+    (S1) edge node[lbl] {0} (S2)
+    (S2) edge node[lbl] {0} (S3)
+    (S2) edge[bend right=40] node[lbl] {1} (S1)
+    (S3) edge[bend right=40] node[lbl] {0} (S0)
+    (S3) edge node[lbl] {1} (S4)
+    (S4) edge node[lbl] {0} (S2)
+    (S4) edge[bend left=25] node[lbl] {1} (S1);
+\end{tikzpicture}
+\caption{Diagram keadaan Moore detektor urutan \texttt{1001} (overlapping).}
+\end{figure}
+
+Sebagai pembanding, versi Mealy (4 keadaan) ditunjukkan berikut ini
+(label panah: $x/z$).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[fsm]
+  \node[state] (M0) at (0,0) {S0};
+  \node[state] (M1) at (3,0) {S1};
+  \node[state] (M2) at (6,0) {S2};
+  \node[state] (M3) at (9,0) {S3};
+  \draw[<-] (M0.west) -- ++(-0.8,0) node[left,font=\small]{reset};
+  \path
+    (M0) edge[loop above] node[lbl] {0/0} (M0)
+    (M0) edge node[lbl] {1/0} (M1)
+    (M1) edge[loop above] node[lbl] {1/0} (M1)
+    (M1) edge node[lbl] {0/0} (M2)
+    (M2) edge node[lbl] {0/0} (M3)
+    (M2) edge[bend left=32] node[lbl] {1/0} (M1)
+    (M3) edge[bend left=42] node[lbl] {1/1} (M1)
+    (M3) edge[bend right=40] node[lbl] {0/0} (M0);
+\end{tikzpicture}
+\caption{Diagram keadaan Mealy detektor urutan \texttt{1001} (pembanding).}
+\end{figure}
+
+\subsection*{e. Tabel transisi keadaan dan keluaran (Moore)}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{cccc}
+\toprule
+\textbf{Keadaan} & \multicolumn{2}{c}{\textbf{Keadaan Berikutnya}} & \textbf{Keluaran} \\
+\cmidrule(lr){2-3}
+\textbf{Sekarang} & $x=0$ & $x=1$ & $z$ \\
+\midrule
+S0 & S0 & S1 & 0 \\
+S1 & S2 & S1 & 0 \\
+S2 & S3 & S1 & 0 \\
+S3 & S0 & S4 & 0 \\
+S4 & S2 & S1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{f. Kode VHDL detektor urutan (Moore, enumerated state)}
+Reset dipilih \textbf{asinkron, aktif tinggi}; clock aktif tepi naik.
+
+\begin{lstlisting}
+library ieee;
+use ieee.std_logic_1164.all;
+
+entity seq_det_1001 is
+  port (
+    clk   : in  std_logic;
+    reset : in  std_logic;   -- asinkron, aktif tinggi
+    x     : in  std_logic;   -- masukan serial
+    z     : out std_logic    -- '1' saat pola 1001 terdeteksi
+  );
+end entity seq_det_1001;
+
+architecture moore of seq_det_1001 is
+  type state_type is (S0, S1, S2, S3, S4);
+  signal state, next_state : state_type;
+begin
+
+  -- Register keadaan
+  state_reg : process (clk, reset)
+  begin
+    if reset = '1' then
+      state <= S0;
+    elsif rising_edge(clk) then
+      state <= next_state;
+    end if;
+  end process state_reg;
+
+  -- Logika keadaan berikutnya
+  next_logic : process (state, x)
+  begin
+    case state is
+      when S0 =>
+        if x = '1' then next_state <= S1; else next_state <= S0; end if;
+      when S1 =>
+        if x = '1' then next_state <= S1; else next_state <= S2; end if;
+      when S2 =>
+        if x = '1' then next_state <= S1; else next_state <= S3; end if;
+      when S3 =>
+        if x = '1' then next_state <= S4; else next_state <= S0; end if;
+      when S4 =>   -- overlapping: bit '1' terakhir dipakai ulang
+        if x = '1' then next_state <= S1; else next_state <= S2; end if;
+    end case;
+  end process next_logic;
+
+  -- Logika keluaran (Moore)
+  z <= '1' when state = S4 else '0';
+
+end architecture moore;
+\end{lstlisting}
+
+\subsection*{g. Testbench VHDL}
+Periode clock 10~ns. Masukan diubah pada tepi turun agar stabil saat disampel
+pada tepi naik. Testbench juga memeriksa keluaran secara otomatis dengan
+\texttt{assert}.
+
+\begin{lstlisting}
+library ieee;
+use ieee.std_logic_1164.all;
+
+entity tb_seq_det_1001 is
+end entity tb_seq_det_1001;
+
+architecture sim of tb_seq_det_1001 is
+  constant T : time := 10 ns;
+  -- urutan masukan dan keluaran z yang diharapkan setelah tiap bit
+  constant POLA   : std_logic_vector(1 to 11) := "10010011001";
+  constant HARAP  : std_logic_vector(1 to 11) := "00010010001";
+
+  signal clk      : std_logic := '0';
+  signal reset    : std_logic := '1';
+  signal x        : std_logic := '0';
+  signal z        : std_logic;
+  signal sim_done : boolean   := false;
+begin
+
+  uut : entity work.seq_det_1001
+    port map (clk => clk, reset => reset, x => x, z => z);
+
+  -- Pembangkit clock
+  clk_gen : process
+  begin
+    while not sim_done loop
+      clk <= '0'; wait for T/2;
+      clk <= '1'; wait for T/2;
+    end loop;
+    wait;
+  end process clk_gen;
+
+  -- Stimulus dan pemeriksaan
+  stim : process
+  begin
+    reset <= '1';
+    wait for 2*T;
+    wait until falling_edge(clk);
+    reset <= '0';
+
+    for i in POLA'range loop
+      x <= POLA(i);                 -- bit ke-i dipasang
+      wait until falling_edge(clk); -- sudah disampel pada tepi naik ke-i
+      assert z = HARAP(i)
+        report "Kesalahan pada bit ke-" & integer'image(i)
+        severity error;
+    end loop;
+
+    x <= '0';
+    wait for 3*T;
+    report "Simulasi selesai" severity note;
+    sim_done <= true;
+    wait;
+  end process stim;
+
+end architecture sim;
+\end{lstlisting}
+
+\subsection*{h. Siklus clock saat $z = 1$}
+Konvensi: bit ke-$k$ dipasang pada siklus clock ke-$k$ dan disampel oleh tepi
+naik ke-$k$ (setelah reset). Penelusuran keadaan mesin Moore:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{c|ccccccccccc}
+\toprule
+Siklus / bit ke-$k$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 \\
+\midrule
+$x$ & 1 & 0 & 0 & 1 & 0 & 0 & 1 & 1 & 0 & 0 & 1 \\
+Keadaan sebelum tepi $k$ & S0 & S1 & S2 & S3 & S4 & S2 & S3 & S4 & S1 & S2 & S3 \\
+Keadaan setelah tepi $k$ & S1 & S2 & S3 & \textbf{S4} & S2 & S3 & \textbf{S4} & S1 & S2 & S3 & \textbf{S4} \\
+$z$ Moore (setelah tepi $k$) & 0 & 0 & 0 & \textbf{1} & 0 & 0 & \textbf{1} & 0 & 0 & 0 & \textbf{1} \\
+$z$ Mealy (selama siklus $k$) & 0 & 0 & 0 & \textbf{1} & 0 & 0 & \textbf{1} & 0 & 0 & 0 & \textbf{1} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}[nosep]
+  \item \textbf{Moore (model terpilih):} $z = 1$ tepat setelah tepi naik ke-4,
+        ke-7, dan ke-11, masing-masing selama satu periode clock (yaitu pada
+        siklus ke-5, ke-8, dan ke-12).
+  \item \textbf{Mealy (pembanding):} $z = 1$ selama siklus ke-4, ke-7, dan ke-11,
+        yaitu ketika bit terakhir pola masih hadir di masukan (satu siklus lebih
+        cepat).
+  \item \textbf{Deteksi tumpang tindih:} pola pertama adalah bit 1--4
+        (\texttt{\underline{1001}0011001}); pola kedua adalah bit 4--7
+        (\texttt{100\underline{1001}1001}) yang memakai ulang bit ke-4 ---
+        inilah deteksi \emph{overlapping}. Pola ketiga adalah bit 8--11
+        (\texttt{1001001\underline{1001}}); bit ke-7 dan ke-8 (\texttt{11})
+        membuat mesin kembali ke S1 sehingga pencocokan dimulai ulang dari bit ke-8.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[xscale=1.05, yscale=0.9, thick, font=\small]
+  \def\h{0.6}
+  % label sinyal
+  \node[left] at (0,4.8+0.3) {clk};
+  \node[left] at (0,3.6+0.3) {$x$};
+  \node[left] at (0,2.4+0.3) {keadaan};
+  \node[left] at (0,1.2+0.3) {$z$ Moore};
+  \node[left] at (0,0.0+0.3) {$z$ Mealy};
+
+  % garis bantu tepi naik
+  \foreach \k in {1,...,11} {
+    \draw[densely dotted, thin, gray] (\k,-0.3) -- (\k,5.6);
+    \node[font=\scriptsize, gray] at (\k,5.75) {\k};
+  }
+
+  % clk: tepi naik pada t = 1..11
+  \draw (0,4.8) -- (1,4.8)
+    \foreach \k in {1,...,11} { -- (\k,4.8+\h) -- (\k+0.5,4.8+\h) -- (\k+0.5,4.8) -- (\k+1,4.8) };
+
+  % x : 1 0 0 1 0 0 1 1 0 0 1 (bit k valid pada [k-0.5, k+0.5])
+  \draw (0,3.6) -- (0.5,3.6) -- (0.5,3.6+\h) -- (1.5,3.6+\h) -- (1.5,3.6)
+        -- (3.5,3.6) -- (3.5,3.6+\h) -- (4.5,3.6+\h) -- (4.5,3.6)
+        -- (6.5,3.6) -- (6.5,3.6+\h) -- (8.5,3.6+\h) -- (8.5,3.6)
+        -- (10.5,3.6) -- (10.5,3.6+\h) -- (11.5,3.6+\h) -- (11.5,3.6) -- (12,3.6);
+  \foreach \k/\b in {1/1,2/0,3/0,4/1,5/0,6/0,7/1,8/1,9/0,10/0,11/1}
+    \node[font=\scriptsize] at (\k,3.6+\h+0.2) {\b};
+
+  % keadaan (Moore)
+  \foreach \a/\s in {0/S0,1/S1,2/S2,3/S3,4/S4,5/S2,6/S3,7/S4,8/S1,9/S2,10/S3,11/S4} {
+    \draw (\a,2.4) -- (\a+1,2.4) (\a,2.4+\h) -- (\a+1,2.4+\h);
+    \draw (\a,2.4) -- (\a,2.4+\h);
+    \node[font=\scriptsize] at (\a+0.5,2.4+0.3) {\s};
+  }
+  \draw (12,2.4) -- (12,2.4+\h);
+
+  % z Moore
+  \draw (0,1.2) -- (4,1.2) -- (4,1.2+\h) -- (5,1.2+\h) -- (5,1.2)
+        -- (7,1.2) -- (7,1.2+\h) -- (8,1.2+\h) -- (8,1.2)
+        -- (11,1.2) -- (11,1.2+\h) -- (12,1.2+\h) -- (12,1.2);
+
+  % z Mealy (S3 dan x = 1)
+  \draw (0,0) -- (3.5,0) -- (3.5,\h) -- (4,\h) -- (4,0)
+        -- (6.5,0) -- (6.5,\h) -- (7,\h) -- (7,0)
+        -- (10.5,0) -- (10.5,\h) -- (11,\h) -- (11,0) -- (12,0);
+\end{tikzpicture}
+\caption{Diagram pewaktuan untuk urutan \texttt{1 0 0 1 0 0 1 1 0 0 1}
+(angka di atas adalah nomor tepi naik clock).}
+\end{figure}
+
+\vspace{6pt}
+\centerline{\small --- Akhir Kunci Jawaban ---}
+
+\end{document}

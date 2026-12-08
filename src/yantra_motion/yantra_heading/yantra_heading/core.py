@@ -71,6 +71,8 @@ class HeadingParams:
     hold_kd: float = 0.0               # rad/s per rad/s of measured yaw rate
     hold_max_rate: float = 0.15        # rad/s, max correction while holding
     hold_deadband: float = math.radians(0.5)
+    hold_steer_max_vx: float = 0.0     # m/s, max |linear.x| when correcting heading (0.0 disables throttling)
+    hold_steer_error: float = math.radians(5.0)  # rad, error at which linear.x reaches hold_steer_max_vx
     hold_start_delay: float = 1.0      # s of steady walking before holding starts
     relatch_delay: float = 0.5         # s after the operator stops turning before re-latching heading
     operator_yaw_threshold: float = 1e-3
@@ -195,7 +197,13 @@ class HeadingCore:
 
     def set_heading(self, absolute_yaw, now):
         """Set the heading to hold (absolute IMU yaw)."""
-        self.target = wrap_angle(absolute_yaw)
+        if self.state in (TURNING, SETTLING):
+            self.last_event = 'heading target ignored: turn active'
+            return
+        new_target = wrap_angle(absolute_yaw)
+        if self.target is not None and abs(wrap_angle(new_target - self.target)) > math.radians(5.0):
+            self.integral *= 0.5
+        self.target = new_target
         self.last_event = 'heading target set to %.1f deg' % math.degrees(self.target)
 
     # ----------------------------------------------------------------- helpers
@@ -309,8 +317,9 @@ class HeadingCore:
                     self._set_state(HOLD, now, 'holding heading %.1f deg' % math.degrees(self.target))
                 self.error = wrap_angle(self.target - self.yaw)
                 err = 0.0 if abs(self.error) < self.p.hold_deadband else self.error
-                # Integral with anti-windup: the I share alone can never exceed the correction limit
-                if self.p.hold_ki > 0.0:
+                # Conditional integration anti-windup: stop integrating into saturation
+                unsat = self.p.hold_kp * err + self.p.hold_ki * self.integral - self.p.hold_kd * self.yaw_rate
+                if self.p.hold_ki > 0.0 and (abs(unsat) < self.p.hold_max_rate or (unsat * err < 0.0)):
                     self.integral += err * dt
                     i_limit = self.p.hold_max_rate / self.p.hold_ki
                     self.integral = clamp(self.integral, i_limit)
@@ -319,6 +328,15 @@ class HeadingCore:
                 corr = self._rate_limited(desired, dt)
                 out = Twist2D(**vars(self.cmd_in))
                 out.yaw_rate = self.cmd_in.yaw_rate + self.p.yaw_sign * corr
+                if (
+                    self.p.hold_steer_max_vx > 0.0
+                    and abs(out.x) > self.p.hold_steer_max_vx
+                    and abs(self.cmd_in.stop) == 0.0
+                ):
+                    denom = max(self.p.hold_steer_error - self.p.hold_deadband, 1e-6)
+                    alpha = min(1.0, max(0.0, (abs(self.error) - self.p.hold_deadband) / denom))
+                    vx_limit = abs(out.x) - alpha * (abs(out.x) - self.p.hold_steer_max_vx)
+                    out.x = math.copysign(vx_limit, out.x)
                 # Apply speed ramp to hold output
                 if abs(self.cmd_in.stop) > 0.0:
                     self.ramp.current_x = out.x

@@ -1,0 +1,291 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------
+% Paket
+% ------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[indonesian]{babel}
+\usepackage[top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array,booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{automata,positioning,arrows.meta,calc}
+\usepackage[american,siunitx]{circuitikz}
+\usepackage{caption}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\captionsetup{font=small,labelfont=bf}
+\pagestyle{plain}
+
+% ------------------------------------------------------------------
+% Dokumen
+% ------------------------------------------------------------------
+\begin{document}
+
+% ===================== KOP =====================
+\noindent
+\begin{minipage}{2.2cm}
+\begin{tikzpicture}
+  % logo sederhana (placeholder)
+  \draw[thick] (0,0) circle (0.85);
+  \draw (0,0) circle (0.6);
+  \foreach \a in {0,30,...,330} \draw (\a:0.6) -- (\a:0.85);
+  \node at (0,0) {\small UGM};
+\end{tikzpicture}
+\end{minipage}%
+\begin{minipage}{\dimexpr\linewidth-2.2cm\relax}
+\small
+\centering
+\textbf{UJIAN AKHIR SEMESTER GENAP TAHUN AKADEMIK 2025/2026}\\
+\textbf{PROGRAM STUDI SARJANA ELEKTRONIKA DAN INSTRUMENTASI}\\
+\textbf{FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM}\\
+\textbf{UNIVERSITAS GADJAH MADA}
+\end{minipage}
+\vspace{-4pt}
+\noindent\rule{\linewidth}{1.2pt}
+
+\begin{center}
+\begin{tabular}{@{}l@{\;:\;}l@{}}
+Mata Kuliah   & Elektronika Lanjut (IEL) \\
+Hari/Tanggal  & Selasa, 9 Juni 2026 \\
+Waktu         & 10.00 -- 12.00 WIB (120 menit) \\
+Dosen         & Ika Candradewi, S.Si., M.Cs. \\
+Sifat Ujian   & Buka Buku (HP/Tablet/Laptop \textbf{TIDAK} diperbolehkan)
+\end{tabular}
+\end{center}
+
+\textbf{Petunjuk:}
+Awali ujian dengan berdoa. Bacalah setiap soal dengan cermat. Berikan
+jawaban yang jelas, runtut, dan ringkas. Sertakan diagram, persamaan,
+atau ilustrasi bila diperlukan.
+
+% ===================== SOAL 1 =====================
+\section*{CPMK1 -- Mahasiswa mampu menganalisis rangkaian sekuensial digital (20\%)}
+
+\textbf{1.} Analisislah rangkaian mesin keadaan sinkron berclock
+(\emph{clocked synchronous state machine}) pada Gambar~\ref{fig:rangkaian}.
+Diketahui flip-flop atas adalah flip-flop JK dengan keluaran $Q_1$, flip-flop
+bawah adalah flip-flop D dengan keluaran $Q_2$; keduanya dipicu tepi naik
+(\emph{positive-edge triggered}). Masukan rangkaian adalah $X$ dan keluarannya $Z$.
+
+\begin{figure}[h]
+\centering
+\begin{circuitikz}[scale=0.95, transform shape, every node/.style={font=\small}]
+  % ---------- Komponen ----------
+  \node[flipflop JK, external pins width=0] (FF1) at (9,5.2) {};
+  \node[flipflop D,  external pins width=0] (FF2) at (9,1.4) {};
+  \node[and port, anchor=out] (AND1) at ($(FF1.pin 1)+(-2.6,0)$) {};
+  \node[not port, scale=0.8, anchor=out] (NOT1) at ($(FF1.pin 3)+(-2.6,0)$) {};
+  \node[and port, anchor=out] (AND2) at ($(FF2.pin 1)+(-2.6,0)$) {};
+  \node[or port]  (OR1)  at ($(AND2.in 2)+(-2.4,-1.0)$) {};
+  \node[and port, anchor=in 1] (ANDZ) at ($(FF1.pin 6)+(4.0,0)$) {};
+
+  \node[above] at (FF1.north) {FF1 ($Q_1$)};
+  \node[above] at (FF2.north) {FF2 ($Q_2$)};
+
+  % ---------- Masukan X ----------
+  \coordinate (xs) at (0.6,0 |- AND1.in 1);
+  \draw (xs) node[ocirc]{} node[left]{$X$} -- (AND1.in 1);
+  \draw (1.4,0 |- xs) node[circ]{} |- (AND2.in 1);
+  \draw (1.4,0 |- NOT1.in) node[circ]{} -- (NOT1.in);
+
+  % ---------- Masukan FF ----------
+  \draw (AND1.out) -- (FF1.pin 1);
+  \draw (NOT1.out) -- (FF1.pin 3);
+  \draw (AND2.out) -- (FF2.pin 1);
+  \draw (OR1.out) -| ($(AND2.in 2)+(-0.6,0)$) -- (AND2.in 2);
+
+  % ---------- Clock ----------
+  \draw (7.2,-1.9) node[ocirc]{} node[below]{CLOCK} -- (7.2,0 |- FF1.pin 2)
+        -- (FF1.pin 2);
+  \draw (7.2,0 |- FF2.pin 3) node[circ]{} -- (FF2.pin 3);
+
+  % ---------- Keluaran Q1 ----------
+  \draw (FF1.pin 6) -- (ANDZ.in 1);
+  \coordinate (q1v) at ($(FF1.pin 6)+(2.8,0)$);
+  \coordinate (q1x) at ($(OR1.in 1)+(-0.9,0)$);
+  \draw (q1v) node[circ]{} -- (q1v |- 0,-1.4) -- (q1x |- 0,-1.4) |- (OR1.in 1);
+
+  % ---------- Keluaran Q2 ----------
+  \coordinate (q2v) at ($(FF2.pin 6)+(2.2,0)$);
+  \coordinate (a1j) at ($(AND1.in 2)+(-0.7,0)$);
+  \draw (FF2.pin 6) -- (q2v) |- (ANDZ.in 2);
+  \draw (q2v |- 0,3.55) node[circ]{} -- (a1j |- 0,3.55) |- (AND1.in 2);
+
+  % ---------- Keluaran Q2' ----------
+  \coordinate (q2nx) at ($(OR1.in 2)+(-0.5,0)$);
+  \draw (FF2.pin 4) -- ++(1.4,0) -- ++(0,-1.0) coordinate (q2nb)
+        -- (q2nx |- q2nb) |- (OR1.in 2);
+
+  % ---------- Keluaran Z ----------
+  \draw (ANDZ.out) -- ++(0.6,0) node[ocirc]{} node[right]{$Z$};
+\end{circuitikz}
+\caption{Rangkaian mesin keadaan sinkron untuk Soal~1.}
+\label{fig:rangkaian}
+\end{figure}
+
+\begin{enumerate}[label=\alph*.]
+  \item Turunkan \textbf{persamaan eksitasi} flip-flop dan \textbf{persamaan keluaran} $Z$.
+  \item Turunkan \textbf{persamaan transisi} (keadaan berikutnya) $Q_1^{+}$ dan $Q_2^{+}$.
+  \item Susunlah \textbf{tabel transisi} serta \textbf{tabel keadaan/keluaran}
+        dengan nama keadaan A, B, C, dan D untuk
+        $Q_1Q_2 = 00,\,01,\,10,\,11$ secara berurutan.
+  \item Gambarlah \textbf{diagram keadaan} yang bersesuaian dan tentukan apakah
+        rangkaian tersebut termasuk mesin Moore atau mesin Mealy.
+\end{enumerate}
+
+% ===================== SOAL 2 =====================
+\section*{CPMK2 -- Mahasiswa mampu merealisasikan dan mengimplementasikan rangkaian sekuensial digital menggunakan unit flip-flop (40\%)}
+
+\textbf{2.} Diberikan sebuah FSM (\emph{finite state machine}) tipe Moore dengan
+satu masukan $X$ dan satu keluaran $Z$. Tabel keadaan awal ditunjukkan pada
+Tabel~\ref{tab:keadaan} dan diagram keadaannya pada Gambar~\ref{fig:fsm}.
+
+\begin{table}[h]
+\centering
+\caption{Tabel keadaan awal FSM.}
+\label{tab:keadaan}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Keadaan} & \multicolumn{2}{c}{\textbf{Keadaan Berikutnya}} & \textbf{Keluaran} \\
+\cmidrule(lr){2-3}
+\textbf{Sekarang} & $X=0$ & $X=1$ & $Z$ \\
+\midrule
+A & B & C & 0 \\
+B & D & E & 0 \\
+C & F & G & 0 \\
+D & D & E & 0 \\
+E & F & G & 1 \\
+F & D & E & 0 \\
+G & F & G & 1 \\
+H & B & C & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[>={Stealth[length=2.5mm]}, auto, node distance=2cm,
+    every state/.style={minimum size=11mm, inner sep=1pt, font=\small},
+    every edge/.style={draw, ->, thick},
+    lbl/.style={font=\small, fill=white, inner sep=1pt}]
+  \node[state] (A) at (0, 1.4)  {\shortstack{A\\[-1pt]$0$}};
+  \node[state] (H) at (0,-1.4)  {\shortstack{H\\[-1pt]$0$}};
+  \node[state] (C) at (3.2, 2.8) {\shortstack{C\\[-1pt]$0$}};
+  \node[state] (B) at (3.2,-2.8) {\shortstack{B\\[-1pt]$0$}};
+  \node[state] (F) at (6.6, 0.4) {\shortstack{F\\[-1pt]$0$}};
+  \node[state] (D) at (6.6,-3.4) {\shortstack{D\\[-1pt]$0$}};
+  \node[state] (G) at (10.2, 2.8) {\shortstack{G\\[-1pt]$1$}};
+  \node[state] (E) at (10.2,-1.4) {\shortstack{E\\[-1pt]$1$}};
+
+  \path
+    (A) edge node[lbl] {1} (C)
+    (A) edge node[lbl, pos=0.25] {0} (B)
+    (H) edge node[lbl, pos=0.25] {1} (C)
+    (H) edge node[lbl] {0} (B)
+    (C) edge node[lbl] {1} (G)
+    (C) edge node[lbl] {0} (F)
+    (B) edge node[lbl] {0} (D)
+    (B) edge[bend left=12] node[lbl, pos=0.25] {1} (E)
+    (D) edge[loop below] node[lbl] {0} (D)
+    (D) edge node[lbl] {1} (E)
+    (F) edge node[lbl, pos=0.25] {0} (D)
+    (F) edge[bend left=15] node[lbl] {1} (E)
+    (E) edge[bend left=15] node[lbl] {0} (F)
+    (E) edge node[lbl] {1} (G)
+    (G) edge node[lbl] {0} (F)
+    (G) edge[loop above] node[lbl] {1} (G);
+\end{tikzpicture}
+\caption{Diagram keadaan FSM awal sebelum proses reduksi keadaan
+(notasi di dalam lingkaran: nama keadaan / keluaran $Z$; label panah: nilai $X$).}
+\label{fig:fsm}
+\end{figure}
+
+Jawablah pertanyaan berikut:
+\begin{enumerate}[label=\alph*.]
+  \item Jelaskan tujuan reduksi keadaan (\emph{state reduction}) dalam perancangan FSM.
+  \item Kelompokkan keadaan-keadaan tersebut berdasarkan keluarannya (partisi awal).
+  \item Lakukan reduksi keadaan secara lengkap menggunakan \textbf{metode partisi}
+        atau \textbf{metode tabel implikasi}; tunjukkan setiap langkahnya dengan jelas.
+  \item Tentukan \textbf{kelompok keadaan ekuivalen} (beserta pasangan keadaan ekuivalennya).
+  \item Susunlah \textbf{tabel keadaan baru} setelah reduksi (boleh disertai diagram
+        keadaan tereduksi) dengan nama keadaan baru yang jelas.
+  \item Jelaskan pengaruh reduksi keadaan terhadap jumlah flip-flop, kompleksitas
+        rangkaian kombinasional, biaya perangkat keras, dan efisiensi sistem digital.
+  \item Rancanglah \textbf{rangkaian sekuensial hasil reduksi menggunakan flip-flop D}.
+        Nyatakan penetapan kode biner keadaan (\emph{state assignment}) yang Anda
+        pilih, tunjukkan persamaan logika keadaan berikutnya dan keluaran yang telah
+        disederhanakan (misalnya dengan peta Karnaugh, kode keadaan yang tidak
+        terpakai dianggap \emph{don't care}), lalu gambarlah rangkaian logikanya.
+\end{enumerate}
+
+% ===================== SOAL 3 =====================
+\section*{CPMK6 -- Mahasiswa mampu merancang rangkaian sekuensial\\ menggunakan VHDL (40\%)}
+
+\textbf{3.} Rancanglah sebuah \textbf{detektor urutan} (\emph{sequence detector})
+sinkron untuk mendeteksi pola bit serial \texttt{1001}. Data serial masuk melalui
+sinyal \texttt{x} pada setiap tepi naik clock. Keluaran \texttt{z} bernilai
+\texttt{1} ketika pola \texttt{1001} terdeteksi. Detektor harus mendukung
+urutan yang \textbf{tumpang tindih} (\emph{overlapping}).
+
+Sinyal sistem: \texttt{clk} (aktif tepi naik), \texttt{reset} (aktif tinggi;
+nyatakan apakah sinkron atau asinkron), \texttt{x} (masukan serial 1 bit), dan
+\texttt{z} (keluaran 1 bit).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[>={Stealth[length=2.5mm]}, thick, font=\small]
+  \node[draw, minimum width=3.2cm, minimum height=1.6cm, align=center]
+        (blk) at (0,0) {Detektor Urutan \texttt{1001}\\(\emph{overlapping})};
+  \draw[->] (-3.4, 0.6) node[left]{\texttt{x}} -- (blk.west |- 0,0.6);
+  \draw[->] (-3.4, 0.0) node[left]{\texttt{clk}} -- (blk.west |- 0,0.0);
+  \draw[->] (-3.4,-0.6) node[left]{\texttt{reset}} -- (blk.west |- 0,-0.6);
+  \draw[->] (blk.east) -- (3.4,0) node[right]{\texttt{z}};
+\end{tikzpicture}
+\caption{Diagram blok detektor urutan \texttt{1001}.}
+\end{figure}
+
+Jawablah pertanyaan berikut:
+\begin{enumerate}[label=\alph*.]
+  \item Bandingkan implementasi detektor urutan ini sebagai \textbf{mesin Moore}
+        dan sebagai \textbf{mesin Mealy} (dari sisi jumlah keadaan, waktu
+        munculnya keluaran, dan kelebihan/kekurangan masing-masing).
+  \item Pilihlah \textbf{satu model} (Moore atau Mealy) untuk rancangan Anda dan
+        jelaskan secara singkat alasan pemilihannya.
+  \item Berdasarkan model yang dipilih, tentukan keadaan-keadaan yang diperlukan
+        untuk mendeteksi urutan \texttt{1001} beserta artinya.
+  \item Gambarlah \textbf{diagram keadaan} detektor urutan tersebut.
+  \item Susunlah \textbf{tabel transisi keadaan dan keluaran} untuk masukan
+        $x = 0$ dan $x = 1$.
+  \item Tuliskan \textbf{kode VHDL} (\emph{entity} dan \emph{architecture}) yang
+        dapat disintesis untuk detektor urutan \texttt{1001} menggunakan
+        \emph{enumerated state} (\texttt{type state\_type is (\ldots)}).
+  \item Tuliskan \textbf{testbench VHDL} (pembangkit clock, reset, dan proses
+        stimulus) untuk menguji urutan masukan 11 bit berikut:
+        \begin{center}
+        \texttt{1 \ 0 \ 0 \ 1 \ 0 \ 0 \ 1 \ 1 \ 0 \ 0 \ 1}
+        \end{center}
+  \item Dengan menganggap bit pertama diberikan pada \textbf{siklus clock ke-1},
+        jelaskan pada siklus clock ke berapa saja keluaran \texttt{z} bernilai
+        \texttt{1} untuk model yang Anda pilih, dan tunjukkan di mana terjadi
+        deteksi tumpang tindih.
+\end{enumerate}
+
+\vspace{4pt}
+% ===================== KOTAK REVIEWER =====================
+\noindent
+\begin{tabularx}{\linewidth}{|X|p{6cm}|}
+\hline
+Direviu pada tanggal: & Tanda Tangan Reviewer \\[18pt]
+Nama Reviewer: & \\
+\hline
+\end{tabularx}
+
+\par\vspace{2pt}\centerline{\small --- Selamat Mengerjakan ---}
+
+\end{document}

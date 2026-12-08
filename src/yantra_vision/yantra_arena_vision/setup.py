@@ -26,6 +26,7 @@ setup(
         'console_scripts': [
             'dummy_arena_vision = yantra_arena_vision.dummy_vision_node:main',
             'arena_navigator = yantra_arena_vision.arena_navigator_node:main',
+            'head_tracker = yantra_arena_vision.head_tracker_node:main',
         ],
     },
 )

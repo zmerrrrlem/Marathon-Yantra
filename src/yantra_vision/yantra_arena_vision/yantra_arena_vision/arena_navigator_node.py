@@ -36,6 +36,8 @@ class ArenaNavigatorNode(Node):
             setattr(params, f.name, type(getattr(params, f.name))(val))
 
         self.auto_start = bool(self.get_parameter('auto_start').value)
+        self._pending_auto_start = self.auto_start
+        self._walk_ready = False
         self.cmd_topic = self.get_parameter('cmd_topic').value
         self.marker_topic = self.get_parameter('marker_topic').value
         cmd_rate_hz = max(1.0, float(self.get_parameter('cmd_rate_hz').value))
@@ -47,13 +49,16 @@ class ArenaNavigatorNode(Node):
 
         self.cmd_pub = self.create_publisher(Twist, self.cmd_topic, 10)
         self.turn_pub = self.create_publisher(Float64, '/heading/turn_deg', 10)
+        self.set_heading_pub = self.create_publisher(Float64, '/heading/set_target', 10)
         self.robot_state_pub = self.create_publisher(RobotControlState, '/robot_state', 10)
         self.state_pub = self.create_publisher(Int32, '/arena_nav/state', 10)
         self.status_pub = self.create_publisher(String, '/arena_nav/status', 10)
 
         self.create_subscription(ArenaMarker, self.marker_topic, self._marker_cb, 10)
         self.create_subscription(Int32, '/heading/state', self._heading_cb, 10)
+        self.create_subscription(Float64, '/heading/yaw', self._heading_yaw_cb, 10)
         self.create_subscription(RobotControlState, '/robot_state', self._robot_state_cb, 10)
+        self.create_subscription(Int32, '/walk_status', self._walk_status_cb, 10)
         self.create_subscription(Float64, '/walk_distance_m', self._distance_cb, 10)
         self.create_subscription(String, '/arena_nav/command', self._command_cb, 10)
 
@@ -66,9 +71,7 @@ class ArenaNavigatorNode(Node):
         self._publish_status()
 
         if self.auto_start:
-            out = self.core.start(self._now())
-            self._apply_output(out)
-            self._publish_status()
+            self.get_logger().info('arena_navigator: waiting for /walk_status before auto_start')
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -85,8 +88,14 @@ class ArenaNavigatorNode(Node):
     def _heading_cb(self, msg: Int32):
         self.core.on_heading_state(int(msg.data), self._now())
 
+    def _heading_yaw_cb(self, msg: Float64):
+        self.core.on_heading_yaw(float(msg.data))
+
     def _robot_state_cb(self, msg: RobotControlState):
         self.core.on_robot_state(int(msg.state), self._now())
+
+    def _walk_status_cb(self, _msg: Int32):
+        self._walk_ready = True
 
     def _distance_cb(self, msg: Float64):
         self.distance_m = float(msg.data)
@@ -95,6 +104,7 @@ class ArenaNavigatorNode(Node):
         cmd = msg.data.strip().lower()
         now = self._now()
         if cmd in ('start', 'restart', 'run'):
+            self._pending_auto_start = False
             out = self.core.start(now)
             self._apply_output(out)
         elif cmd == 'pause':
@@ -102,6 +112,7 @@ class ArenaNavigatorNode(Node):
         elif cmd in ('resume', 'continue'):
             self.core.resume(now)
         elif cmd == 'stop':
+            self._pending_auto_start = False
             self.core.stop(now, reason='user requested stop')
             self._publish_cmd(0.0, 0.0, 0.0, stop=True)
         else:
@@ -109,6 +120,12 @@ class ArenaNavigatorNode(Node):
         self._publish_status()
 
     def _timer_cb(self):
+        if self._pending_auto_start and self._walk_ready:
+            self._pending_auto_start = False
+            out = self.core.start(self._now())
+            self._apply_output(out)
+            self._publish_status()
+            return
         out = self.core.update(self._now(), self.distance_m)
         self._apply_output(out)
         self._publish_status()
@@ -120,6 +137,8 @@ class ArenaNavigatorNode(Node):
             self.robot_state_pub.publish(msg)
         if out.turn_deg is not None:
             self.turn_pub.publish(Float64(data=float(out.turn_deg)))
+        if out.set_heading_rad is not None:
+            self.set_heading_pub.publish(Float64(data=float(out.set_heading_rad)))
         if out.publish_cmd:
             self._publish_cmd(out.vx, out.vy, out.wz, stop=out.stop)
 

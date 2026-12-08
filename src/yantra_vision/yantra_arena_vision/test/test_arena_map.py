@@ -91,3 +91,29 @@ def test_find_visible_marker_filters_behind_fov_and_heading():
     obs_after_turn = find_visible_marker(markers, 10.0, 0.0, math.pi / 2.0, cam)
     assert obs_after_turn is not None
     assert obs_after_turn.name == 'm008_forward'
+
+
+def test_head_aware_frustum():
+    markers = parse_marathon_sdf(MARATHON_SDF)
+    cam = VirtualCameraParams(max_range_m=2.0)
+
+    # Looking up at the sky (head_tilt=+0.50): floor marker 1.5 m ahead is out of VFOV
+    assert find_visible_marker(markers, 8.5, 0.0, 0.0, cam, head_pan=0.0, head_tilt=0.50) is None
+
+    # Nodding head down to -0.35 rad puts m007_left (dx=1.5 m) cleanly inside VFOV
+    obs = find_visible_marker(markers, 8.5, 0.0, 0.0, cam, head_pan=0.0, head_tilt=-0.35)
+    assert obs is not None
+    assert obs.name == 'm007_left'
+    assert math.isclose(obs.dx, 1.5, abs_tol=1e-3)
+    assert math.isclose(obs.dy, 0.0, abs_tol=1e-3)
+
+    # Lateral offset outside straight HFOV (-0.7 m at dx=0.8 m -> ~-41 deg), visible when panning right
+    assert find_visible_marker(markers, 9.2, 0.7, 0.0, cam, head_pan=0.0, head_tilt=-0.45) is None
+    obs_panned = find_visible_marker(
+        markers, 9.2, 0.7, 0.0, cam, head_pan=-0.72, head_tilt=-0.45
+    )
+    assert obs_panned is not None
+    assert obs_panned.name == 'm007_left'
+    # Reported dx, dy remain in robot base_link frame regardless of head_pan
+    assert math.isclose(obs_panned.dx, 0.8, abs_tol=1e-3)
+    assert math.isclose(obs_panned.dy, -0.7, abs_tol=1e-3)

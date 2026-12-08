@@ -13,6 +13,7 @@ def _build_nodes(context, *args, **kwargs):
     world_sdf = LaunchConfiguration('world_sdf').perform(context)
     auto_start = LaunchConfiguration('auto_start').perform(context).lower() == 'true'
     with_navigator = LaunchConfiguration('with_navigator').perform(context).lower() == 'true'
+    with_head_tracker = LaunchConfiguration('with_head_tracker').perform(context).lower() == 'true'
 
     pkg_share = get_package_share_directory('yantra_arena_vision')
     config_file = os.path.join(pkg_share, 'config', 'dummy_marathon.yaml')
@@ -58,6 +59,22 @@ def _build_nodes(context, *args, **kwargs):
             )
         )
 
+    if with_head_tracker:
+        actions.append(
+            Node(
+                package='yantra_arena_vision',
+                executable='head_tracker',
+                name='head_tracker',
+                parameters=[
+                    config_file,
+                    {
+                        'use_sim_time': use_sim_time,
+                    },
+                ],
+                output='screen',
+            )
+        )
+
     return actions
 
 
@@ -87,6 +104,11 @@ def generate_launch_description():
             'with_navigator',
             default_value='true',
             description='Launch arena_navigator alongside dummy_arena_vision',
+        ),
+        DeclareLaunchArgument(
+            'with_head_tracker',
+            default_value='true',
+            description='Launch head_tracker alongside dummy_arena_vision',
         ),
         OpaqueFunction(function=_build_nodes),
     ])

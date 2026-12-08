@@ -33,7 +33,7 @@ from yantra_msgs.msg import RobotControlState
 from yantra_heading.core import HeadingCore, HeadingParams, STATE_NAMES, Twist2D
 
 # Angle-valued parameters are exposed in degrees for easier tuning
-DEGREE_PARAMS = ('hold_deadband', 'capture_band', 'settle_tolerance')
+DEGREE_PARAMS = ('hold_deadband', 'hold_steer_error', 'capture_band', 'settle_tolerance')
 
 
 def yaw_from_quaternion(q):

@@ -1,6 +1,7 @@
 """ROS-free state machine for vision-driven marathon navigation."""
 
 from dataclasses import dataclass
+import math
 from typing import Optional, Set
 
 # Navigator states
@@ -42,6 +43,11 @@ def _clamp(value: float, limit: float) -> float:
     return max(-limit, min(limit, value))
 
 
+def wrap_angle(angle: float) -> float:
+    """Wrap an angle in radians to (-pi, pi]."""
+    return math.atan2(math.sin(angle), math.cos(angle))
+
+
 @dataclass
 class NavParams:
     """Tunable parameters for ArenaNavigatorCore."""
@@ -61,6 +67,15 @@ class NavParams:
     lat_kp: float = 0.15
     lat_deadband_m: float = 0.08
     max_lat_speed: float = 0.02
+    heading_steer_enabled: bool = True
+    steer_deadband_deg: float = 3.0
+    steer_max_offset_deg: float = 25.0
+    steer_gain: float = 0.85
+    steer_min_dist_m: float = 0.45
+    steer_lookahead_m: float = 0.45
+    steer_update_threshold_deg: float = 2.5
+    steer_min_interval_s: float = 0.30
+    steer_min_speed_scale: float = 0.45
     finish_trigger_distance_m: float = 0.35
     resume_settle_s: float = 1.0
 
@@ -75,6 +90,7 @@ class NavOutput:
     stop: bool = False
     publish_cmd: bool = False
     turn_deg: Optional[float] = None
+    set_heading_rad: Optional[float] = None
     request_walking_init: bool = False
 
 
@@ -89,6 +105,10 @@ class ArenaNavigatorCore:
         self.init_started_at = 0.0
         self.robot_state: Optional[int] = None
         self.heading_state: Optional[int] = None
+        self.heading_yaw: Optional[float] = None
+        self.leg_heading_rad: Optional[float] = None
+        self.last_published_heading: Optional[float] = None
+        self.last_steer_time: Optional[float] = None
 
         # Marker debounce & tracking
         self.consumed_markers: Set[str] = set()
@@ -132,6 +152,9 @@ class ArenaNavigatorCore:
         self.pending_turn_kind = None
         self.pending_marker_name = None
         self._pending_turn_deg = None
+        self.last_published_heading = None
+        self.last_steer_time = None
+        self.leg_heading_rad = None
         self.fall_paused = False
         self.manual_paused = False
         self.resume_at = None
@@ -203,6 +226,16 @@ class ArenaNavigatorCore:
         """Track yantra_heading state during an active turn."""
         self.heading_state = state
 
+    def on_heading_yaw(self, yaw_rad: float):
+        """Store latest filtered IMU yaw (radians) from /heading/yaw."""
+        self.heading_yaw = yaw_rad
+        if self.leg_heading_rad is None and self.state in (
+            NAV_WALKING,
+            NAV_APPROACHING_TURN,
+            NAV_COOLDOWN,
+        ):
+            self.leg_heading_rad = yaw_rad
+
     def on_marker(self, kind: str, marker_name: str, dx: float, dy: float, now: float):
         """Process a visible ArenaMarker observation."""
         if marker_name in self.consumed_markers:
@@ -251,18 +284,109 @@ class ArenaNavigatorCore:
             return 0.0
         return _clamp(self.p.lat_kp * self.last_marker_dy, self.p.max_lat_speed)
 
+    def _compute_heading_target(
+        self, now: float, allow_turn_markers: bool = True
+    ) -> Optional[float]:
+        p = self.p
+        if not p.heading_steer_enabled or self.heading_yaw is None:
+            return None
+        marker_fresh = (
+            self.last_marker_time is not None
+            and (now - self.last_marker_time) <= p.detection_timeout_s
+        )
+        if not marker_fresh:
+            if (
+                self.leg_heading_rad is not None
+                and self.last_published_heading is not None
+                and self.state in (NAV_WALKING, NAV_COOLDOWN)
+            ):
+                if (
+                    self.last_steer_time is not None
+                    and (now - self.last_steer_time) < p.steer_min_interval_s
+                ):
+                    return None
+                if (
+                    abs(wrap_angle(self.leg_heading_rad - self.last_published_heading))
+                    >= math.radians(p.steer_update_threshold_deg)
+                ):
+                    self.last_published_heading = self.leg_heading_rad
+                    self.last_steer_time = now
+                    return self.leg_heading_rad
+            return None
+        if not allow_turn_markers and self.last_marker_kind != 'forward':
+            return None
+        if self.last_marker_dx < p.steer_min_dist_m:
+            return None
+
+        lookahead = max(self.last_marker_dx, p.steer_lookahead_m, p.steer_min_dist_m)
+        bearing = math.atan2(self.last_marker_dy, lookahead)
+
+        if self.leg_heading_rad is None:
+            self.leg_heading_rad = self.heading_yaw
+        elif (
+            self.last_marker_kind == 'forward'
+            and abs(bearing) < math.radians(p.steer_deadband_deg)
+            and abs(self.last_marker_dy) < p.lat_deadband_m
+        ):
+            self.leg_heading_rad = wrap_angle(
+                self.leg_heading_rad
+                + 0.05 * wrap_angle(self.heading_yaw - self.leg_heading_rad)
+            )
+
+        if abs(bearing) < math.radians(p.steer_deadband_deg):
+            return None
+        if self.last_steer_time is not None and (now - self.last_steer_time) < p.steer_min_interval_s:
+            return None
+
+        offset = _clamp(p.steer_gain * bearing, math.radians(p.steer_max_offset_deg))
+        desired = wrap_angle(self.heading_yaw + offset)
+        if (
+            self.last_published_heading is not None
+            and abs(wrap_angle(desired - self.last_published_heading))
+            < math.radians(p.steer_update_threshold_deg)
+        ):
+            return None
+
+        self.last_published_heading = desired
+        self.last_steer_time = now
+        return desired
+
+    def _bearing_speed_scale(self, now: float) -> float:
+        p = self.p
+        if not p.heading_steer_enabled:
+            return 1.0
+        if self.last_marker_time is None or (now - self.last_marker_time) > p.detection_timeout_s:
+            return 1.0
+        if self.last_marker_dx < 0.20:
+            return 1.0
+        lookahead = max(self.last_marker_dx, p.steer_lookahead_m, p.steer_min_dist_m)
+        bearing = abs(math.atan2(self.last_marker_dy, lookahead))
+        if bearing <= math.radians(p.steer_deadband_deg):
+            return 1.0
+        return max(p.steer_min_speed_scale, math.cos(min(bearing, math.radians(60.0))))
+
     def _trigger_turn(self, now: float) -> NavOutput:
         assert self.pending_turn_kind in ('left', 'right')
         if self.pending_marker_name:
             self.consumed_markers.add(self.pending_marker_name)
-        angle = (
+        nominal = (
             abs(self.p.turn_angle_deg)
             if self.pending_turn_kind == 'left'
             else -abs(self.p.turn_angle_deg)
         )
+        if self.leg_heading_rad is not None and self.heading_yaw is not None:
+            next_leg = wrap_angle(self.leg_heading_rad + math.radians(nominal))
+            corrected_deg = math.degrees(wrap_angle(next_leg - self.heading_yaw))
+            delta = _clamp(corrected_deg - nominal, 25.0)
+            angle = nominal + delta
+            self.leg_heading_rad = next_leg
+        else:
+            angle = nominal
         self.state = NAV_TURNING
         self.turn_started_at = now
         self.turn_seen_active = False
+        self.last_published_heading = None
+        self.last_steer_time = None
         self.last_event = 'triggering %s turn (%.1f deg) on %s' % (
             self.pending_turn_kind,
             angle,
@@ -301,6 +425,8 @@ class ArenaNavigatorCore:
             if not self.fall_paused and not self.manual_paused and self.resume_at is not None:
                 if now >= self.resume_at:
                     self.resume_at = None
+                    self.last_published_heading = None
+                    self.last_steer_time = None
                     self.state = (
                         NAV_INIT if self._paused_from_state == NAV_INIT else NAV_WALKING
                     )
@@ -321,12 +447,19 @@ class ArenaNavigatorCore:
             return NavOutput(stop=True, publish_cmd=True)
 
         if self.state == NAV_WALKING:
+            if self.p.heading_steer_enabled:
+                vy = 0.0
+                set_heading = self._compute_heading_target(now, allow_turn_markers=True)
+            else:
+                vy = self._compute_lat_vy(now)
+                set_heading = None
             return NavOutput(
-                vx=self.p.walk_speed_mps,
-                vy=self._compute_lat_vy(now),
+                vx=self.p.walk_speed_mps * self._bearing_speed_scale(now),
+                vy=vy,
                 wz=0.0,
                 stop=False,
                 publish_cmd=True,
+                set_heading_rad=set_heading,
             )
 
         if self.state == NAV_APPROACHING_TURN:
@@ -348,12 +481,19 @@ class ArenaNavigatorCore:
                         stop=False,
                         publish_cmd=True,
                     )
+            if self.p.heading_steer_enabled:
+                vy = 0.0
+                set_heading = self._compute_heading_target(now, allow_turn_markers=True)
+            else:
+                vy = self._compute_lat_vy(now)
+                set_heading = None
             return NavOutput(
-                vx=self.p.approach_speed_mps,
-                vy=self._compute_lat_vy(now),
+                vx=self.p.approach_speed_mps * self._bearing_speed_scale(now),
+                vy=vy,
                 wz=0.0,
                 stop=False,
                 publish_cmd=True,
+                set_heading_rad=set_heading,
             )
 
         if self.state == NAV_TURNING:
@@ -365,6 +505,8 @@ class ArenaNavigatorCore:
                 self.cooldown_start_time = now
                 self.streak_key = None
                 self.streak_count = 0
+                self.last_published_heading = None
+                self.last_steer_time = None
                 self.last_event = 'turn complete -> COOLDOWN'
                 return NavOutput(
                     vx=self.p.walk_speed_mps,
@@ -404,17 +546,23 @@ class ArenaNavigatorCore:
                 self.streak_count = 0
                 self.last_event = 'cooldown complete -> WALKING'
 
-            vy = (
-                self._compute_lat_vy(now)
-                if self.last_marker_kind == 'forward'
-                else 0.0
-            )
+            if self.p.heading_steer_enabled:
+                vy = 0.0
+                set_heading = self._compute_heading_target(now, allow_turn_markers=False)
+            else:
+                vy = (
+                    self._compute_lat_vy(now)
+                    if self.last_marker_kind == 'forward'
+                    else 0.0
+                )
+                set_heading = None
             return NavOutput(
-                vx=self.p.walk_speed_mps,
+                vx=self.p.walk_speed_mps * self._bearing_speed_scale(now),
                 vy=vy,
                 wz=0.0,
                 stop=False,
                 publish_cmd=True,
+                set_heading_rad=set_heading,
             )
 
         return NavOutput(publish_cmd=False)

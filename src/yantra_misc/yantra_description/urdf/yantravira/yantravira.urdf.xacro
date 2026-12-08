@@ -742,7 +742,7 @@
     <child link="head_pan_link" />
     <origin xyz="-0.003489 0.000432 0.159267" rpy="0 0 0" />
     <axis xyz="0 0 1" />
-    <limit effort="2.5" velocity="5.76" lower="-3.14159" upper="3.14159" />
+    <limit effort="2.5" velocity="5.76" lower="-0.70" upper="0.70" />
     <dynamics damping="0.1" friction="0.0" />
   </joint>
 
@@ -775,7 +775,7 @@
     <child link="head_tilt_link" />
     <origin xyz="0.018970761 1.5385597e-08 0.04469993" rpy="0 0 0" />
     <axis xyz="0 -1 0" />
-    <limit effort="2.5" velocity="5.76" lower="-3.14159" upper="3.14159" />
+    <limit effort="2.5" velocity="5.76" lower="-0.80" upper="0.35" />
     <dynamics damping="0.1" friction="0.0" />
   </joint>
 
@@ -802,11 +802,11 @@
     </inertial>
   </link>
 
-  <!-- Camera joint: fixed to head_tilt_link -->
+  <!-- Camera joint: fixed to head_tilt_link, in front of head lens facing +X -->
   <joint name="camera_joint" type="fixed">
     <parent link="head_tilt_link" />
     <child link="cam_link" />
-    <origin xyz="0.003 0 0.047" rpy="0 1.571 0" />
+    <origin xyz="0.041 0 0.047" rpy="0 0 0" />
   </joint>
 
   <!-- cam_link is defined in yantra_compose.urdf.xacro (visual/collision/inertial) -->

@@ -41,7 +41,7 @@ def launch_gazebo(context, *args, **kwargs):
     """Start Gazebo with the selected world (server only on headless machines)."""
     world_arg, _ = resolve_world(LaunchConfiguration('world').perform(context))
     display_available = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-    gz_args = f"-v 4 -r {world_arg}" if display_available else f"-v 4 -s -r {world_arg}"
+    gz_args = f"-v 1 -r {world_arg}" if display_available else f"-v 1 -s -r {world_arg}"
     return [IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
@@ -97,6 +97,7 @@ def launch_dummy_vision(context, *args, **kwargs):
             'world': world_name,
             'world_sdf': world_sdf,
             'with_navigator': 'true' if use_arena_nav else 'false',
+            'with_head_tracker': LaunchConfiguration('use_head_tracker'),
             'auto_start': LaunchConfiguration('arena_nav_auto_start'),
         }.items(),
     )]
@@ -169,6 +170,14 @@ def generate_launch_description():
     arena_nav_auto_start_arg = DeclareLaunchArgument(
         "arena_nav_auto_start", default_value="false",
         description='Auto-start arena_navigator immediately on launch'
+    )
+    use_head_controller_arg = DeclareLaunchArgument(
+        "use_head_controller", default_value="true",
+        description='Spawn head_position_controller for head_pan and head_tilt'
+    )
+    use_head_tracker_arg = DeclareLaunchArgument(
+        "use_head_tracker", default_value="true",
+        description='Launch head_tracker when use_dummy_vision:=true'
     )
     spawn_x_arg = DeclareLaunchArgument(
         "spawn_x", default_value="0.0",
@@ -339,6 +348,15 @@ def generate_launch_description():
         output='screen'
     )
 
+    head_position_controller = Node(
+        namespace=namespace,
+        package='controller_manager',
+        executable='spawner',
+        arguments=['head_position_controller', '--param-file', controller_params],
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('use_head_controller')),
+    )
+
     # Gazebo hosts the controller manager via the gz_ros2_control URDF plugin.
     # Give it time to come up before asking spawners to attach to it.  Spawn
     # the controllers strictly one after another: the spawner processes exit
@@ -359,6 +377,12 @@ def generate_launch_description():
         OnProcessExit(
             target_action=imu_broadcaster,
             on_exit=[quintic_walk_controller],
+        )
+    )
+    spawn_head_after_walk = RegisterEventHandler(
+        OnProcessExit(
+            target_action=quintic_walk_controller,
+            on_exit=[head_position_controller],
         )
     )
 
@@ -431,6 +455,8 @@ def generate_launch_description():
         use_dummy_vision_arg,
         use_arena_nav_arg,
         arena_nav_auto_start_arg,
+        use_head_controller_arg,
+        use_head_tracker_arg,
         spawn_x_arg,
         spawn_y_arg,
         spawn_yaw_arg,
@@ -455,6 +481,7 @@ def generate_launch_description():
         delayed_controller_manager,
         spawn_imu_after_jsb,
         spawn_walk_after_imu,
+        spawn_head_after_walk,
 
         # Heading control
         heading_launch,

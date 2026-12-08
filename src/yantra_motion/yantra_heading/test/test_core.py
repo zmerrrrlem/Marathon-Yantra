@@ -272,3 +272,70 @@ def test_no_velocity_cliff_on_passthrough_to_hold():
         assert curr >= prev - 1e-9
         assert curr - prev < 0.01
     assert abs(xs[-1] - 0.15) < 1e-6
+
+
+def test_set_heading_ignored_during_turn():
+    core = HeadingCore()
+    sim = SimWalker(yaw=0.0)
+    t = run(core, sim, 2.0, operator=Twist2D(x=0.1))
+    assert core.request_turn(math.radians(90.0), t)
+    assert core.state == TURNING
+    turn_target = core.target
+
+    core.set_heading(0.0, t + DT)
+    assert core.target == turn_target
+    assert 'ignored' in core.last_event
+
+
+def test_hold_conditional_anti_windup_prevents_step_overshoot():
+    params = HeadingParams(hold_kp=0.8, hold_ki=0.3, hold_kd=0.05, hold_max_rate=0.25)
+    core = HeadingCore(params)
+    sim = SimWalker(yaw=0.0, gain=0.8)
+    fwd = Twist2D(x=0.1)
+    t = run(core, sim, 2.0, operator=fwd)
+    assert core.state == HOLD
+
+    target_yaw = math.radians(35.0)
+    core.set_heading(target_yaw, t)
+    max_yaw = sim.yaw
+    max_i_while_saturated = 0.0
+    for _ in range(int(12.0 * RATE)):
+        t += DT
+        core.on_cmd(fwd, t)
+        rate = sim.step(t)
+        core.on_imu(sim.yaw, rate, t)
+        core.on_walk_status(sim.status, t)
+        out = core.update(t)
+        if out is not None:
+            sim.cmd = out
+        if abs(core.error) > 0.35:
+            max_i_while_saturated = max(max_i_while_saturated, abs(core.integral))
+        if sim.yaw > max_yaw:
+            max_yaw = sim.yaw
+
+    assert max_i_while_saturated < 1e-9
+    assert max_yaw - target_yaw < math.radians(5.5)
+    assert abs(wrap_angle(sim.yaw - target_yaw)) < math.radians(2.0)
+
+
+def test_hold_throttles_vx_when_steering():
+    params = HeadingParams(
+        hold_steer_max_vx=0.05,
+        hold_steer_error=math.radians(5.0),
+    )
+    core = HeadingCore(params)
+    sim = SimWalker(yaw=0.0, gain=0.8)
+    fwd = Twist2D(x=0.10)
+    t = run(core, sim, 3.0, operator=fwd)
+    assert core.state == HOLD
+    assert math.isclose(sim.cmd.x, 0.10, abs_tol=1e-3)
+
+    # Large heading target step should smoothly throttle vx down toward 0.05
+    core.set_heading(math.radians(15.0), t)
+    t = run(core, sim, 0.6, t0=t, operator=fwd)
+    assert 0.049 <= sim.cmd.x <= 0.075
+
+    # Once converged back inside hold_deadband, vx ramps back up toward 0.10
+    t = run(core, sim, 10.0, t0=t, operator=fwd)
+    assert abs(wrap_angle(sim.yaw - math.radians(15.0))) < math.radians(1.0)
+    assert sim.cmd.x > 0.085

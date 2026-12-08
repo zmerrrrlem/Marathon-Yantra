@@ -1,4 +1,4 @@
-# Parameters for dummy_arena_vision and arena_navigator on fira_marathon.
+# Parameters for dummy_arena_vision, arena_navigator, and head_tracker on fira_marathon.
 # Doubles must include a decimal point so ROS 2 parses them as float64.
 
 dummy_arena_vision:
@@ -8,21 +8,26 @@ dummy_arena_vision:
     output_topic: /vision/arena_marker
     rate_hz: 15.0
     min_range_m: 0.20
-    max_range_m: 1.80
+    max_range_m: 2.00
     hfov_deg: 58.0
+    vfov_deg: 38.0
     max_heading_diff_deg: 65.0
+    use_head_joints: true
+    cam_height_m: 0.52
+    trunk_pitch_rad: 0.06
+    camera_pitch_offset_rad: 0.0
 
 arena_navigator:
   ros__parameters:
     cmd_topic: /cmd_vel_raw
     marker_topic: /vision/arena_marker
     cmd_rate_hz: 10.0
-    walk_speed_mps: 0.10
-    approach_speed_mps: 0.06
+    walk_speed_mps: 0.07
+    approach_speed_mps: 0.055
     turn_keepalive_vx: 0.05
     init_time_s: 2.5
     confirm_frames: 3
-    trigger_distance_m: 0.40
+    trigger_distance_m: 0.30
     lost_trigger_near_m: 0.70
     detection_timeout_s: 0.40
     turn_angle_deg: 90.0
@@ -32,5 +37,37 @@ arena_navigator:
     lat_kp: 0.15
     lat_deadband_m: 0.08
     max_lat_speed: 0.02
+    heading_steer_enabled: true
+    steer_deadband_deg: 2.0
+    steer_max_offset_deg: 25.0
+    steer_gain: 0.85
+    steer_min_dist_m: 0.25
+    steer_lookahead_m: 0.45
+    steer_update_threshold_deg: 1.5
+    steer_min_interval_s: 0.20
+    steer_min_speed_scale: 0.45
     finish_trigger_distance_m: 0.35
     resume_settle_s: 1.0
+
+head_tracker:
+  ros__parameters:
+    cmd_topic: /head_position_controller/commands
+    marker_topic: /vision/arena_marker
+    rate_hz: 25.0
+    cam_height_m: 0.52
+    trunk_pitch_rad: 0.06
+    camera_pitch_offset_rad: 0.0
+    lookahead_dist_m: 1.00
+    min_track_dist_m: 0.15
+    pan_min_rad: -0.55
+    pan_max_rad: 0.55
+    tilt_min_rad: -0.75
+    tilt_max_rad: 0.25
+    diagonal_tilt_margin_rad: 0.20
+    safe_tilt_rad: -0.25
+    max_pan_vel_rad_s: 0.8
+    max_tilt_vel_rad_s: 0.6
+    deadband_rad: 0.035
+    lost_timeout_s: 0.80
+    search_pan_amp_rad: 0.40
+    search_freq_hz: 0.20

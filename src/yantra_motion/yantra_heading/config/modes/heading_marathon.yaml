@@ -10,11 +10,13 @@ heading_controller:
 
     # --- straight-line heading hold (marathon) ---
     hold_enabled: true
-    hold_kp: 0.6                 # rad/s per rad of heading error
+    hold_kp: 0.8                 # rad/s per rad of heading error
     hold_ki: 0.3                 # removes steady offset from constant drift
     hold_kd: 0.05
-    hold_max_rate: 0.15          # rad/s, max yaw correction while holding
+    hold_max_rate: 0.25          # rad/s, max yaw correction while holding
     hold_deadband_deg: 0.5
+    hold_steer_max_vx: 0.05      # m/s, slow into positive-yaw-gain regime while steering
+    hold_steer_error_deg: 5.0    # deg, heading error at which vx reaches hold_steer_max_vx
     hold_start_delay: 1.0        # s of WALKING before correcting
     relatch_delay: 0.5           # s after operator stops steering before latching the new heading
 

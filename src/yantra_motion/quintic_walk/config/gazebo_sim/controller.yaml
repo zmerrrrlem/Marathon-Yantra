@@ -1,6 +1,6 @@
 controller_manager:
   ros__parameters:
-    update_rate: 200  # Hz
+    update_rate: 125  # Hz (matches 8 ms Dynamixel bus on real robot)
     # namespace: altair01
     use_sim_time: true
 
@@ -14,6 +14,9 @@ controller_manager:
     
     quintic_walk:
       type: quintic_walk/QuinticWalk
+
+    head_position_controller:
+      type: position_controllers/JointGroupPositionController
   
     # controller_experiment_1:
     #   type: controller_experiment_1/ControllerExperiment1
@@ -39,6 +42,12 @@ quintic_walk:
   ros__parameters:
     is_async: true
     # update_rate: 100
+
+head_position_controller:
+  ros__parameters:
+    joints:
+      - head_pan
+      - head_tilt
 
 # imu_sensor_broadcaster:
 #   ros__parameters:

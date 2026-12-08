@@ -11,7 +11,7 @@
       foot_overshoot_ratio: 0.0
       foot_put_down_phase: 1.0
       foot_put_down_z_offset: 0.0
-      foot_rise: 0.028
+      foot_rise: 0.036
       foot_z_pause: 0.0
       freq: 1.3
       kick_length: 0.12
@@ -118,6 +118,6 @@
     robot_name: yantra
     start_type_description_service: true
     thread_priority: 50
-    update_rate: 200
+    update_rate: 125
     use_sim_time: true
 

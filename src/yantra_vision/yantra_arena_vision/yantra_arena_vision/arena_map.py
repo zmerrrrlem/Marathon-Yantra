@@ -49,6 +49,10 @@ class VirtualCameraParams:
     max_range_m: float = 1.80
     hfov_rad: float = 1.0123
     max_heading_diff_rad: float = math.radians(65.0)
+    vfov_rad: float = math.radians(38.0)
+    cam_height_m: float = 0.52
+    trunk_pitch_rad: float = 0.06
+    camera_pitch_offset_rad: float = 0.0
 
 
 def _parse_pose(text: Optional[str]):
@@ -128,31 +132,59 @@ def find_visible_marker(
     ry: float,
     ryaw: float,
     cam: VirtualCameraParams,
+    head_pan: float = 0.0,
+    head_tilt: Optional[float] = None,
 ) -> Optional[MarkerObservation]:
     """Return the nearest arena marker visible inside the virtual camera frustum."""
     cos_y = math.cos(ryaw)
     sin_y = math.sin(ryaw)
-    half_fov = cam.hfov_rad * 0.5
+    half_hfov = cam.hfov_rad * 0.5
+    half_vfov = cam.vfov_rad * 0.5
+
+    if head_tilt is not None:
+        cam_yaw = wrap_angle(ryaw + head_pan)
+        cos_c = math.cos(cam_yaw)
+        sin_c = math.sin(cam_yaw)
+        alpha_center = cam.camera_pitch_offset_rad + cam.trunk_pitch_rad - head_tilt
 
     best: Optional[MarkerObservation] = None
+    best_range = float('inf')
+
     for m in markers:
         ex = m.x - rx
         ey = m.y - ry
         dx = cos_y * ex + sin_y * ey
         dy = -sin_y * ex + cos_y * ey
 
-        if dx < cam.min_range_m or dx > cam.max_range_m:
-            continue
-
-        bearing = math.atan2(dy, dx)
-        if abs(bearing) > half_fov:
-            continue
-
         if cam.max_heading_diff_rad > 0.0:
             if abs(wrap_angle(m.yaw - ryaw)) > cam.max_heading_diff_rad:
                 continue
 
-        if best is None or dx < best.dx:
+        if head_tilt is None:
+            if dx < cam.min_range_m or dx > cam.max_range_m:
+                continue
+            bearing = math.atan2(dy, dx)
+            if abs(bearing) > half_hfov:
+                continue
+            metric = dx
+        else:
+            cx = cos_c * ex + sin_c * ey
+            cy = -sin_c * ex + cos_c * ey
+            if cx <= 0.0:
+                continue
+            rng = math.hypot(cx, cy)
+            if rng < cam.min_range_m or rng > cam.max_range_m:
+                continue
+            if abs(math.atan2(cy, cx)) > half_hfov:
+                continue
+            alpha_marker = math.atan2(cam.cam_height_m, cx)
+            if abs(alpha_marker - alpha_center) > half_vfov:
+                continue
+            bearing = math.atan2(dy, dx)
+            metric = rng
+
+        if metric < best_range:
+            best_range = metric
             best = MarkerObservation(
                 name=m.name,
                 kind=m.kind,
